@@ -14,7 +14,7 @@ Decimal phases appear between their surrounding integers in numeric order.
 
 - [x] **Phase 1: Core Types & Math** - Building blocks — OKS/OCM cost functions, Kalman filter, sigmas; fully unit-testable without a tracker loop (completed 2026-03-24)
 - [ ] **Phase 2: Tracker Engine** - Two-phase matching, track lifecycle, ORU/OCR, merger detection, public API, packaging
-- [ ] **Phase 3: Benchmark Harness** - HDF5 data loading, competitor execution, HOTA/MOTA/IDF1, CSV + figure export, sigma sensitivity analysis
+- [x] **Phase 3: Benchmark Harness** - HDF5 data loading, competitor execution, HOTA/MOTA/IDF1, CSV + figure export, sigma sensitivity analysis (completed 2026-03-24)
 
 ## Phase Details
 
@@ -73,4 +73,4 @@ Phases execute in numeric order: 1 → 2 → 3
 |-------|----------------|--------|-----------|
 | 1. Core Types & Math | 0/3 | Complete    | 2026-03-24 |
 | 2. Tracker Engine | 0/3 | Not started | - |
-| 3. Benchmark Harness | 0/TBD | Not started | - |
+| 3. Benchmark Harness | 0/TBD | Complete    | 2026-03-24 |

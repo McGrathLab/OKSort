@@ -40,18 +40,18 @@ Requirements for initial release. Each maps to roadmap phases.
 
 ### Benchmark Data
 
-- [ ] **DATA-01**: HDF5 loader reads AquaPose gt_2d_tracking.h5 format (per-camera groups with frame, gt_fish_id, keypoints, keypoint_conf, obb_points, obb_angle, det_confidence)
-- [ ] **DATA-02**: Adapter converts OBB corners to axis-aligned bounding boxes for boxmot tracker inputs
-- [ ] **DATA-03**: Adapter converts HDF5 detection data and ground-truth IDs to MOTChallenge format for TrackEval
+- [x] **DATA-01**: HDF5 loader reads AquaPose gt_2d_tracking.h5 format (per-camera groups with frame, gt_fish_id, keypoints, keypoint_conf, obb_points, obb_angle, det_confidence)
+- [x] **DATA-02**: Adapter converts OBB corners to axis-aligned bounding boxes for boxmot tracker inputs
+- [x] **DATA-03**: Adapter converts HDF5 detection data and ground-truth IDs to MOTChallenge format for TrackEval
 
 ### Benchmark Execution
 
-- [ ] **BENCH-01**: Benchmark runner executes OKSort, ByteTrack, OC-SORT, and StrongSORT on the same detection data
-- [ ] **BENCH-02**: Standard MOT metrics (HOTA, MOTA, IDF1) computed via TrackEval for each tracker
-- [ ] **BENCH-03**: Visual comparison output showing side-by-side frame-level tracking results across trackers
-- [ ] **BENCH-04**: Each benchmark figure saves underlying data as CSV for dissertation-quality regeneration
-- [ ] **BENCH-05**: Benchmark harness dependencies (boxmot, h5py, matplotlib, TrackEval) kept in optional extras, not core
-- [ ] **BENCH-06**: Per-tracker wall-clock timing reported alongside accuracy metrics
+- [x] **BENCH-01**: Benchmark runner executes OKSort, ByteTrack, OC-SORT, and StrongSORT on the same detection data
+- [x] **BENCH-02**: Standard MOT metrics (HOTA, MOTA, IDF1) computed via TrackEval for each tracker
+- [x] **BENCH-03**: Visual comparison output showing side-by-side frame-level tracking results across trackers
+- [x] **BENCH-04**: Each benchmark figure saves underlying data as CSV for dissertation-quality regeneration
+- [x] **BENCH-05**: Benchmark harness dependencies (boxmot, h5py, matplotlib, TrackEval) kept in optional extras, not core
+- [x] **BENCH-06**: Per-tracker wall-clock timing reported alongside accuracy metrics
 
 ## v2 Requirements
 
@@ -99,15 +99,15 @@ Requirements for initial release. Each maps to roadmap phases.
 | TRK-08 | Phase 2 | Done |
 | PKG-01 | Phase 2 | Done |
 | PKG-02 | Phase 2 | Done |
-| DATA-01 | Phase 3 | Pending |
-| DATA-02 | Phase 3 | Pending |
-| DATA-03 | Phase 3 | Pending |
-| BENCH-01 | Phase 3 | Pending |
-| BENCH-02 | Phase 3 | Pending |
-| BENCH-03 | Phase 3 | Pending |
-| BENCH-04 | Phase 3 | Pending |
-| BENCH-05 | Phase 3 | Pending |
-| BENCH-06 | Phase 3 | Pending |
+| DATA-01 | Phase 3 | Done |
+| DATA-02 | Phase 3 | Done |
+| DATA-03 | Phase 3 | Done |
+| BENCH-01 | Phase 3 | Done |
+| BENCH-02 | Phase 3 | Done |
+| BENCH-03 | Phase 3 | Done |
+| BENCH-04 | Phase 3 | Done |
+| BENCH-05 | Phase 3 | Done |
+| BENCH-06 | Phase 3 | Done |
 
 **Coverage:**
 - v1 requirements: 28 total
