@@ -2,6 +2,12 @@
 
 from importlib.metadata import PackageNotFoundError, version
 
+from .cost import (
+    combined_cost_matrix,
+    gate_cost_matrix,
+    ocm_cost_matrix,
+    oks_cost_matrix,
+)
 from .kalman import KeypointKalmanFilter
 from .types import DEFAULT_SIGMA_VALUE, Detection, validate_sigmas
 
@@ -9,6 +15,10 @@ __all__: list[str] = [
     "DEFAULT_SIGMA_VALUE",
     "Detection",
     "KeypointKalmanFilter",
+    "combined_cost_matrix",
+    "gate_cost_matrix",
+    "ocm_cost_matrix",
+    "oks_cost_matrix",
     "validate_sigmas",
 ]
 
