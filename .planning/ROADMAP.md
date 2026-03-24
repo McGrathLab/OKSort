@@ -59,7 +59,10 @@ Decimal phases appear between their surrounding integers in numeric order.
   4. Each benchmark figure has a corresponding CSV file with the underlying data that can reproduce the figure independently
   5. Installing the core `oksort` package does not pull in boxmot, h5py, matplotlib, or TrackEval as runtime dependencies
   6. A sigma sensitivity report shows HOTA scores for OKSort across at least three sigma configurations, demonstrating which keypoints are most influential
-**Plans**: TBD
+**Plans**: 3 plans
+- [ ] 03-01-PLAN.md — HDF5 loader, OBB-to-bbox, MOTChallenge adapters, benchmark extras (Wave 1)
+- [ ] 03-02-PLAN.md — Tracker runners (OKSort + boxmot) and TrackEval metric computation (Wave 2)
+- [ ] 03-03-PLAN.md — Figure generation, CSV export, sigma sensitivity analysis (Wave 3)
 
 ## Progress
 
