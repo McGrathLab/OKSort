@@ -9,11 +9,11 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent.parent / "src"))
 
 # Project information
-project = "MyPackage"
-copyright = f"{datetime.now().year}, Tucker Lancaster"
-author = "Tucker Lancaster"
+project = "Oksort"
+copyright = f"{datetime.now().year}, tlancaster6"
+author = "tlancaster6"
 try:
-    release = version("mypackage")
+    release = version("oksort")
 except PackageNotFoundError:
     release = "0.1.0"
 
@@ -42,7 +42,7 @@ nbsphinx_requirejs_path = ""  # Avoid RequireJS conflicts
 
 # HTML output
 html_theme = "furo"
-html_title = "MyPackage"
+html_title = "Oksort"
 html_static_path = []
 
 # Furo theme options

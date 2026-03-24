@@ -3,13 +3,13 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [project]
-name = "mypackage"
+name = "oksort"
 version = "0.1.0"
 description = "TODO: Short project description"
 readme = "README.md"
 requires-python = ">=3.11"
 license = {text = "MIT"}
-authors = [{name = "Tucker Lancaster"}]
+authors = [{name = "tlancaster6"}]
 keywords = []
 
 classifiers = [
@@ -26,20 +26,20 @@ classifiers = [
 dependencies = []
 
 [project.urls]
-Homepage = "https://github.com/tlancaster6/mypackage"
-Documentation = "https://mypackage.readthedocs.io"
-Repository = "https://github.com/tlancaster6/mypackage"
-Issues = "https://github.com/tlancaster6/mypackage/issues"
+Homepage = "https://github.com/tlancaster6/oksort"
+Documentation = "https://oksort.readthedocs.io"
+Repository = "https://github.com/tlancaster6/oksort"
+Issues = "https://github.com/tlancaster6/oksort/issues"
 
 # Uncomment to add a CLI entry point:
 # [project.scripts]
-# mypackage = "mypackage.cli:main"
+# oksort = "oksort.cli:main"
 
 [tool.hatch.build.targets.sdist]
 exclude = [".planning/", ".claude/", ".hooks/"]
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/mypackage"]
+packages = ["src/oksort"]
 
 [tool.hatch.envs.default]
 dependencies = [
@@ -102,7 +102,7 @@ pythonVersion = "3.11"
 typeCheckingMode = "basic"
 
 [tool.coverage.run]
-source = ["src/mypackage"]
+source = ["src/oksort"]
 omit = ["*/tests/*", "*/test_*.py", "*/__pycache__/*"]
 
 [tool.coverage.report]

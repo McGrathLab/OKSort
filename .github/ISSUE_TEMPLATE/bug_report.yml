@@ -33,7 +33,7 @@ body:
     id: package-version
     attributes:
       label: Package Version
-      description: Output of `python -c "import mypackage; print(mypackage.__version__)"`
+      description: Output of `python -c "import oksort; print(oksort.__version__)"`
       placeholder: e.g., 0.1.0
 
   - type: input

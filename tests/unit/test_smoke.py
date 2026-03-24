@@ -1,7 +1,7 @@
 """Smoke tests for package import."""
 
-import mypackage
+import oksort
 
 
 def test_version():
-    assert mypackage.__version__
+    assert oksort.__version__

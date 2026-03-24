@@ -4,8 +4,8 @@
 
 ```bash
 # Clone the repository
-git clone https://github.com/tlancaster6/mypackage.git
-cd mypackage
+git clone https://github.com/tlancaster6/oksort.git
+cd oksort
 
 # Install Hatch (build/environment manager)
 pip install hatch

@@ -1,4 +1,4 @@
-"""MyPackage."""
+"""Oksort."""
 
 from importlib.metadata import PackageNotFoundError, version
 
