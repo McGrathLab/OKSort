@@ -2,11 +2,13 @@
 
 from importlib.metadata import PackageNotFoundError, version
 
+from .kalman import KeypointKalmanFilter
 from .types import DEFAULT_SIGMA_VALUE, Detection, validate_sigmas
 
 __all__: list[str] = [
     "DEFAULT_SIGMA_VALUE",
     "Detection",
+    "KeypointKalmanFilter",
     "validate_sigmas",
 ]
 
