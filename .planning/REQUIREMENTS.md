@@ -24,19 +24,19 @@ Requirements for initial release. Each maps to roadmap phases.
 
 ### Tracker Engine
 
-- [ ] **TRK-01**: Two-phase matching: high-confidence detections against all tracks (Phase 1), low-confidence detections against recently-active unmatched tracks (Phase 2)
-- [ ] **TRK-02**: Track lifecycle: tentative → confirmed (after n_init hits) → lost (no match) → deleted (after max_age frames)
-- [ ] **TRK-03**: Per-track unique integer ID assignment, monotonically incrementing
-- [ ] **TRK-04**: ORU (observation-centric re-update): on re-association after coasting, restore pre-coast Kalman state and replay update
-- [ ] **TRK-05**: OCR (observation-centric recovery): scan observation history ring buffer for high-OKS past observation to stabilize coasting tracks
-- [ ] **TRK-06**: Merger detection: unmatched tracks within merger_distance of a matched track enter merger state with extended max_age
-- [ ] **TRK-07**: Public API: `update(detections) -> list[Track]` where Track exposes id, keypoints, confidence, and state
-- [ ] **TRK-08**: All tracker parameters (max_age, n_init, det_thresh, track_thresh, birth_thresh, base_r, lambda_ocm, match_cost_threshold, ocr_threshold, max_match_distance, merger_distance, merger_max_age, heading_indices) configurable at init
+- [x] **TRK-01**: Two-phase matching: high-confidence detections against all tracks (Phase 1), low-confidence detections against recently-active unmatched tracks (Phase 2)
+- [x] **TRK-02**: Track lifecycle: tentative → confirmed (after n_init hits) → lost (no match) → deleted (after max_age frames)
+- [x] **TRK-03**: Per-track unique integer ID assignment, monotonically incrementing
+- [x] **TRK-04**: ORU (observation-centric re-update): on re-association after coasting, restore pre-coast Kalman state and replay update
+- [x] **TRK-05**: OCR (observation-centric recovery): scan observation history ring buffer for high-OKS past observation to stabilize coasting tracks
+- [x] **TRK-06**: Merger detection: unmatched tracks within merger_distance of a matched track enter merger state with extended max_age
+- [x] **TRK-07**: Public API: `update(detections) -> list[Track]` where Track exposes id, keypoints, confidence, and state
+- [x] **TRK-08**: All tracker parameters (max_age, n_init, det_thresh, track_thresh, birth_thresh, base_r, lambda_ocm, match_cost_threshold, ocr_threshold, max_match_distance, merger_distance, merger_max_age, heading_indices) configurable at init
 
 ### Packaging
 
-- [ ] **PKG-01**: pip-installable core module with only numpy and scipy as runtime dependencies
-- [ ] **PKG-02**: Core module works with Python 3.11, 3.12, and 3.13
+- [x] **PKG-01**: pip-installable core module with only numpy and scipy as runtime dependencies
+- [x] **PKG-02**: Core module works with Python 3.11, 3.12, and 3.13
 
 ### Benchmark Data
 
@@ -89,16 +89,16 @@ Requirements for initial release. Each maps to roadmap phases.
 | KF-01 | Phase 1 | Done |
 | KF-02 | Phase 1 | Done |
 | KF-03 | Phase 1 | Done |
-| TRK-01 | Phase 2 | Pending |
-| TRK-02 | Phase 2 | Pending |
-| TRK-03 | Phase 2 | Pending |
-| TRK-04 | Phase 2 | Pending |
-| TRK-05 | Phase 2 | Pending |
-| TRK-06 | Phase 2 | Pending |
-| TRK-07 | Phase 2 | Pending |
-| TRK-08 | Phase 2 | Pending |
-| PKG-01 | Phase 2 | Pending |
-| PKG-02 | Phase 2 | Pending |
+| TRK-01 | Phase 2 | Done |
+| TRK-02 | Phase 2 | Done |
+| TRK-03 | Phase 2 | Done |
+| TRK-04 | Phase 2 | Done |
+| TRK-05 | Phase 2 | Done |
+| TRK-06 | Phase 2 | Done |
+| TRK-07 | Phase 2 | Done |
+| TRK-08 | Phase 2 | Done |
+| PKG-01 | Phase 2 | Done |
+| PKG-02 | Phase 2 | Done |
 | DATA-01 | Phase 3 | Pending |
 | DATA-02 | Phase 3 | Pending |
 | DATA-03 | Phase 3 | Pending |
