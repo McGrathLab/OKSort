@@ -43,7 +43,10 @@ Decimal phases appear between their surrounding integers in numeric order.
   3. After an object is occluded and reappears, the tracker re-assigns the same ID (ORU/OCR recovery visible in test output)
   4. When two confirmed tracks move within merger_distance of each other, both are flagged as merger state and given extended max_age
   5. All tracker parameters (max_age, n_init, det_thresh, lambda_ocm, merger_distance, etc.) are configurable at init with documented defaults
-**Plans**: TBD
+**Plans**: 3 plans
+- [ ] 02-01-PLAN.md — TrackState enum, Track dataclass, Detection.det_confidence (Wave 1)
+- [ ] 02-02-PLAN.md — Internal _Track state machine with ORU/OCR recovery (Wave 2, TDD)
+- [ ] 02-03-PLAN.md — KeypointTracker public API with two-phase matching and merger detection (Wave 3, TDD)
 
 ### Phase 3: Benchmark Harness
 **Goal**: A benchmark harness in `benchmarks/` that loads AquaPose HDF5 data, runs OKSort and boxmot competitors (ByteTrack, OC-SORT, StrongSORT), computes HOTA/MOTA/IDF1 via TrackEval, exports per-sequence CSVs and matplotlib figures, and produces a sigma sensitivity report
@@ -66,5 +69,5 @@ Phases execute in numeric order: 1 → 2 → 3
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
 | 1. Core Types & Math | 0/3 | Complete    | 2026-03-24 |
-| 2. Tracker Engine | 0/TBD | Not started | - |
+| 2. Tracker Engine | 0/3 | Not started | - |
 | 3. Benchmark Harness | 0/TBD | Not started | - |
