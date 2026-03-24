@@ -1,3 +1,6 @@
+# Benchmark results (generated output)
+benchmarks/results/
+
 # Byte-compiled / optimized / DLL files
 __pycache__/
 *.py[codz]
@@ -93,3 +96,4 @@ dmypy.json
 # Project-specific
 tmp/
 .planning/
+data/

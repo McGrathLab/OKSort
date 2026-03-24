@@ -25,6 +25,14 @@ classifiers = [
 
 dependencies = ["numpy>=1.24", "scipy>=1.10"]
 
+[project.optional-dependencies]
+benchmark = [
+    "boxmot>=16.0",
+    "h5py>=3.0",
+    "matplotlib>=3.7",
+    "trackeval @ git+https://github.com/JonathonLuiten/TrackEval.git",
+]
+
 [project.urls]
 Homepage = "https://github.com/tlancaster6/oksort"
 Documentation = "https://oksort.readthedocs.io"
@@ -34,6 +42,9 @@ Issues = "https://github.com/tlancaster6/oksort/issues"
 # Uncomment to add a CLI entry point:
 # [project.scripts]
 # oksort = "oksort.cli:main"
+
+[tool.hatch.metadata]
+allow-direct-references = true
 
 [tool.hatch.build.targets.sdist]
 exclude = [".planning/", ".claude/", ".hooks/"]
@@ -48,7 +59,10 @@ dependencies = [
     "ruff",
     "pre-commit",
     "basedpyright",
+    "h5py>=3.0",
+    "matplotlib>=3.7",
 ]
+
 
 [tool.hatch.envs.default.scripts]
 test = "pytest tests/ -m \"not slow\" {args}"
@@ -143,3 +157,7 @@ patch_tags = ["fix", "perf"]
 
 [tool.semantic_release.remote.token]
 env = "GH_TOKEN"
+
+[[tool.uv.index]]
+url = "https://download.pytorch.org/whl/cu128"
+name = "pytorch-cu128"
