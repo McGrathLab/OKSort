@@ -1,8 +1,14 @@
-"""Oksort."""
+"""OKSort: Keypoint-based multi-object tracking using OKS similarity."""
 
 from importlib.metadata import PackageNotFoundError, version
 
-__all__: list[str] = []
+from .types import DEFAULT_SIGMA_VALUE, Detection, validate_sigmas
+
+__all__: list[str] = [
+    "DEFAULT_SIGMA_VALUE",
+    "Detection",
+    "validate_sigmas",
+]
 
 try:
     __version__ = version(__name__)
