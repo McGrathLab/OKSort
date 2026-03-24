@@ -1,0 +1,297 @@
+"""TrackEval wrapper for HOTA/MOTA/IDF1 metric computation."""
+
+from __future__ import annotations
+
+import logging
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from .adapters import write_mot_gt, write_mot_tracker, write_seqinfo
+from .loader import iter_frames, load_sequences
+from .runners import TrackerResult
+
+logger = logging.getLogger(__name__)
+
+
+@dataclass
+class CameraMetrics:
+    """Per-camera tracking metrics for a single tracker.
+
+    Args:
+        camera: Camera identifier string.
+        metrics: Dict with keys "HOTA", "MOTA", "IDF1" mapped to float values.
+    """
+
+    camera: str
+    metrics: dict[str, float]
+
+
+@dataclass
+class TrackerMetrics:
+    """Aggregated tracking metrics for a single tracker.
+
+    Args:
+        tracker_name: Name of the tracker.
+        per_camera: List of per-camera metric results.
+        aggregated: Mean metrics across all cameras.
+        elapsed_seconds: Total wall-clock execution time.
+    """
+
+    tracker_name: str
+    per_camera: list[CameraMetrics]
+    aggregated: dict[str, float]
+    elapsed_seconds: float
+
+
+@dataclass
+class BenchmarkResults:
+    """Complete benchmark results across all trackers and cameras.
+
+    Args:
+        trackers: List of per-tracker metric results.
+        cameras: List of camera names used in the benchmark.
+    """
+
+    trackers: list[TrackerMetrics]
+    cameras: list[str]
+
+
+def prepare_mot_directory(
+    output_dir: Path,
+    h5_path: str | Path,
+    cameras: list[str],
+) -> tuple[Path, dict[str, dict[int, int]]]:
+    """Create MOTChallenge directory structure with GT files.
+
+    Args:
+        output_dir: Root directory for benchmark output.
+        h5_path: Path to the AquaPose HDF5 file.
+        cameras: List of camera names to include.
+
+    Returns:
+        Tuple of (benchmark_root, frame_maps) where frame_maps maps
+        camera name to its frame_map dict.
+    """
+    benchmark_root = Path(output_dir) / "mot_eval"
+    benchmark_root.mkdir(parents=True, exist_ok=True)
+
+    sequences = load_sequences(h5_path)
+    frame_maps: dict[str, dict[int, int]] = {}
+
+    for camera in cameras:
+        if camera not in sequences:
+            logger.warning("Camera %s not found in HDF5, skipping", camera)
+            continue
+
+        seq_info = sequences[camera]
+        frame_maps[camera] = seq_info.frame_map
+
+        # Write GT file
+        write_mot_gt(
+            benchmark_root,
+            camera,
+            iter_frames(h5_path, camera),
+            seq_info.frame_map,
+        )
+
+        # Write seqinfo.ini
+        write_seqinfo(benchmark_root, camera, seq_info.frame_map)
+
+    return benchmark_root, frame_maps
+
+
+def write_tracker_results(
+    benchmark_root: Path,
+    tracker_name: str,
+    cameras: list[str],
+    tracker_results: dict[str, TrackerResult],
+    frame_maps: dict[str, dict[int, int]],
+) -> None:
+    """Write tracker output files in MOTChallenge format.
+
+    Args:
+        benchmark_root: Root of the MOTChallenge directory structure.
+        tracker_name: Name of the tracker.
+        cameras: List of camera names.
+        tracker_results: Maps camera name to TrackerResult.
+        frame_maps: Maps camera name to frame_map dict.
+    """
+    for camera in cameras:
+        if camera not in tracker_results or camera not in frame_maps:
+            continue
+
+        result = tracker_results[camera]
+        write_mot_tracker(
+            benchmark_root,
+            camera,
+            tracker_name,
+            result.per_frame_results,
+            frame_maps[camera],
+        )
+
+
+def _write_seqmap(benchmark_root: Path, cameras: list[str]) -> Path:
+    """Write a seqmap file listing all sequences.
+
+    Args:
+        benchmark_root: Root of the MOTChallenge directory structure.
+        cameras: List of camera/sequence names.
+
+    Returns:
+        Path to the seqmap file.
+    """
+    seqmap_dir = benchmark_root / "gt" / "mot_challenge" / "seqmaps"
+    seqmap_dir.mkdir(parents=True, exist_ok=True)
+    seqmap_path = seqmap_dir / "train.txt"
+
+    lines = ["name\n"] + [f"{cam}\n" for cam in cameras]
+    seqmap_path.write_text("".join(lines), encoding="utf-8")
+    return seqmap_path
+
+
+def run_trackeval(
+    benchmark_root: Path,
+    cameras: list[str],
+    tracker_names: list[str],
+) -> dict[str, dict[str, dict[str, float]]]:
+    """Run TrackEval and extract HOTA, MOTA, IDF1 metrics.
+
+    Args:
+        benchmark_root: Root of the MOTChallenge directory structure.
+        cameras: List of camera/sequence names.
+        tracker_names: List of tracker names to evaluate.
+
+    Returns:
+        Nested dict: tracker_name -> camera -> {"HOTA": float, "MOTA": float, "IDF1": float}.
+    """
+    import trackeval
+
+    _write_seqmap(benchmark_root, cameras)
+
+    eval_config = trackeval.Evaluator.get_default_eval_config()
+    eval_config["USE_PARALLEL"] = False
+    eval_config["PRINT_RESULTS"] = False
+    eval_config["PRINT_CONFIG"] = False
+    eval_config["LOG_ON_ERROR"] = str(benchmark_root / "trackeval_error.log")
+
+    dataset_config = trackeval.datasets.MotChallenge2DBox.get_default_dataset_config()
+    dataset_config["GT_FOLDER"] = str(benchmark_root / "gt" / "mot_challenge")
+    dataset_config["TRACKERS_FOLDER"] = str(
+        benchmark_root / "trackers" / "mot_challenge"
+    )
+    dataset_config["SEQMAP_FILE"] = str(
+        benchmark_root / "gt" / "mot_challenge" / "seqmaps" / "train.txt"
+    )
+    dataset_config["TRACKERS_TO_EVAL"] = tracker_names
+    dataset_config["SPLIT_TO_EVAL"] = "train"
+    dataset_config["BENCHMARK"] = ""
+    dataset_config["OUTPUT_FOLDER"] = str(benchmark_root / "trackeval_output")
+
+    evaluator = trackeval.Evaluator(eval_config)
+    dataset_list = [trackeval.datasets.MotChallenge2DBox(dataset_config)]
+    metrics_list = [
+        trackeval.metrics.HOTA(),
+        trackeval.metrics.CLEAR(),
+        trackeval.metrics.Identity(),
+    ]
+
+    output_res, _ = evaluator.evaluate(dataset_list, metrics_list)
+
+    # Extract metrics from TrackEval output
+    results: dict[str, dict[str, dict[str, float]]] = {}
+
+    dataset_key = list(output_res.keys())[0]
+    for tracker_name in tracker_names:
+        results[tracker_name] = {}
+        tracker_data = output_res[dataset_key].get(tracker_name, {})
+
+        for camera in cameras:
+            seq_key = camera
+            if seq_key not in tracker_data:
+                continue
+
+            seq_data = tracker_data[seq_key]
+
+            hota = float(seq_data["HOTA"]["HOTA"].mean())
+            mota = float(seq_data["CLEAR"]["MOTA"])
+            idf1 = float(seq_data["Identity"]["IDF1"])
+
+            results[tracker_name][camera] = {
+                "HOTA": hota,
+                "MOTA": mota,
+                "IDF1": idf1,
+            }
+
+    return results
+
+
+def evaluate_trackers(
+    h5_path: str | Path,
+    cameras: list[str],
+    tracker_results: dict[str, dict[str, TrackerResult]],
+    output_dir: str | Path = "benchmarks/results",
+) -> BenchmarkResults:
+    """Run full benchmark evaluation pipeline.
+
+    Args:
+        h5_path: Path to the AquaPose HDF5 file.
+        cameras: List of camera names to evaluate.
+        tracker_results: Nested dict: tracker_name -> camera -> TrackerResult.
+        output_dir: Output directory for MOTChallenge files and results.
+
+    Returns:
+        BenchmarkResults with per-camera and aggregated metrics.
+    """
+    output_dir = Path(output_dir)
+    benchmark_root, frame_maps = prepare_mot_directory(output_dir, h5_path, cameras)
+
+    tracker_names = list(tracker_results.keys())
+
+    # Write all tracker results
+    for tracker_name, cam_results in tracker_results.items():
+        write_tracker_results(
+            benchmark_root, tracker_name, cameras, cam_results, frame_maps
+        )
+
+    # Run TrackEval
+    raw_metrics = run_trackeval(benchmark_root, cameras, tracker_names)
+
+    # Build BenchmarkResults
+    tracker_metrics_list: list[TrackerMetrics] = []
+
+    for tracker_name in tracker_names:
+        per_camera: list[CameraMetrics] = []
+        elapsed = 0.0
+
+        for camera in cameras:
+            if camera in raw_metrics.get(tracker_name, {}):
+                per_camera.append(
+                    CameraMetrics(
+                        camera=camera,
+                        metrics=raw_metrics[tracker_name][camera],
+                    )
+                )
+            # Sum elapsed time from all cameras
+            if camera in tracker_results.get(tracker_name, {}):
+                elapsed += tracker_results[tracker_name][camera].elapsed_seconds
+
+        # Aggregate: mean across cameras
+        if per_camera:
+            metric_keys = ["HOTA", "MOTA", "IDF1"]
+            aggregated = {}
+            for key in metric_keys:
+                values = [cm.metrics[key] for cm in per_camera if key in cm.metrics]
+                aggregated[key] = sum(values) / len(values) if values else 0.0
+        else:
+            aggregated = {"HOTA": 0.0, "MOTA": 0.0, "IDF1": 0.0}
+
+        tracker_metrics_list.append(
+            TrackerMetrics(
+                tracker_name=tracker_name,
+                per_camera=per_camera,
+                aggregated=aggregated,
+                elapsed_seconds=elapsed,
+            )
+        )
+
+    return BenchmarkResults(trackers=tracker_metrics_list, cameras=cameras)
