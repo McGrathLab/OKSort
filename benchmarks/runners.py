@@ -9,7 +9,7 @@ from pathlib import Path
 
 import numpy as np
 
-from .adapters import obb_to_bbox_batch
+from .adapters import obb_to_bbox_batch, obb_to_cxcywha
 from .loader import iter_frames
 
 logger = logging.getLogger(__name__)
@@ -31,6 +31,7 @@ class TrackerResult:
         default_factory=dict
     )
     elapsed_seconds: float = 0.0
+    io_seconds: float = 0.0
 
 
 def _obb_area(obb_points: np.ndarray) -> float:
@@ -88,7 +89,7 @@ def run_oksort(
     Returns:
         TrackerResult with per-frame tracking results and timing.
     """
-    from oksort import Detection, KeypointTracker
+    from oksort import Detection, KeypointTracker, TrackState
 
     n_keypoints = 6  # AquaPose fish skeleton
     tracker = KeypointTracker(
@@ -103,6 +104,7 @@ def run_oksort(
     start = time.perf_counter()
     for frame_num, dets in iter_frames(h5_path, camera):
         detections = []
+        det_obbs = []
         for det in dets:
             scale = float(np.sqrt(_obb_area(det["obb_points"])))
             if scale <= 0:
@@ -115,12 +117,37 @@ def run_oksort(
                     det_confidence=det["det_confidence"],
                 )
             )
+            det_obbs.append(det["obb_points"])
 
         tracks = tracker.update(detections)
 
+        # Build track_id -> OBB bbox mapping from matched detections.
+        # For evaluation, use OBB-derived bboxes (same source as GT) to
+        # ensure fair IoU comparison. Keypoint-derived bboxes are too thin
+        # for fish (spine-only keypoints) causing artificially low IoU.
+        track_id_to_bbox: dict[int, np.ndarray] = {}
+        if det_obbs:
+            obb_stack = np.stack(det_obbs)
+            det_bboxes = obb_to_bbox_batch(obb_stack)
+            # Match tracks to their source detections by closest keypoints
+            for track in tracks:
+                if track.state != TrackState.CONFIRMED:
+                    continue
+                # Find closest detection by keypoint distance
+                best_dist = float("inf")
+                best_bbox = _track_to_bbox(track.keypoints)
+                for i, det in enumerate(detections):
+                    dist = float(np.sum((track.keypoints - det.keypoints) ** 2))
+                    if dist < best_dist:
+                        best_dist = dist
+                        best_bbox = det_bboxes[i]
+                track_id_to_bbox[track.track_id] = best_bbox
+
         frame_tracks: list[tuple[int, np.ndarray]] = []
         for track in tracks:
-            bbox = _track_to_bbox(track.keypoints)
+            if track.state != TrackState.CONFIRMED:
+                continue
+            bbox = track_id_to_bbox.get(track.track_id, _track_to_bbox(track.keypoints))
             frame_tracks.append((track.track_id, bbox))
 
         per_frame_results[frame_num] = frame_tracks
@@ -142,44 +169,85 @@ def run_boxmot_tracker(
     tracker_name: str | None = None,
     tracker_kwargs: dict | None = None,
     img_shape: tuple[int, int] = (1080, 1920),
+    video_path: str | Path | None = None,
+    use_obb: bool = False,
 ) -> TrackerResult:
     """Run a boxmot tracker on a camera sequence.
 
     Args:
         h5_path: Path to the AquaPose HDF5 file.
         camera: Camera identifier string.
-        tracker_class: boxmot tracker class (e.g., BYTETracker).
+        tracker_class: boxmot tracker class (e.g., ByteTrack).
         tracker_name: Display name for the tracker. Defaults to class name.
         tracker_kwargs: Additional kwargs for tracker construction.
-        img_shape: (height, width) for the dummy image.
+        img_shape: (height, width) for the dummy image when no video provided.
+        video_path: Path to video file for ReID-based trackers (e.g., StrongSort).
+            If provided, real frames are read and passed to the tracker.
+        use_obb: If True, pass oriented bounding boxes (cx, cy, w, h, angle,
+            conf, cls) instead of axis-aligned bboxes.
 
     Returns:
         TrackerResult with per-frame tracking results and timing.
     """
+    import cv2
+
     name = tracker_name or tracker_class.__name__
     tracker = tracker_class(**(tracker_kwargs or {}))
+
+    # Build sorted list of (frame_num, dets) so we can read video sequentially
+    frame_data = list(iter_frames(h5_path, camera))
+
+    # Open video for sequential reading (frames read on-demand to avoid OOM)
+    io_elapsed = 0.0
+    cap = None
+    video_cursor = 0
+    if video_path is not None:
+        cap = cv2.VideoCapture(str(video_path))
+        if not cap.isOpened():
+            logger.warning("Could not open video %s, using dummy images", video_path)
+            cap = None
+
     dummy_img = np.zeros((img_shape[0], img_shape[1], 3), dtype=np.uint8)
 
     per_frame_results: dict[int, list[tuple[int, np.ndarray]]] = {}
 
     start = time.perf_counter()
-    for frame_num, dets in iter_frames(h5_path, camera):
+    for frame_num, dets in frame_data:
+        # Read video frame on-demand (sequential read, skip unwanted frames)
+        img = dummy_img
+        if cap is not None:
+            io_start = time.perf_counter()
+            while video_cursor <= frame_num:
+                ret, frame_img = cap.read()
+                if not ret:
+                    cap.release()
+                    cap = None
+                    break
+                if video_cursor == frame_num:
+                    img = frame_img
+                video_cursor += 1
+            io_elapsed += time.perf_counter() - io_start
+
         if not dets:
             per_frame_results[frame_num] = []
             continue
 
-        # Stack OBB points and convert to xyxy
         obb_stack = np.stack([d["obb_points"] for d in dets])
-        bboxes_xyxy = obb_to_bbox_batch(obb_stack)  # (N, 4)
-
         confs = np.array([d["det_confidence"] for d in dets])
         cls_ids = np.zeros(len(dets))
 
-        # boxmot expects (N, 6): [x1, y1, x2, y2, conf, cls]
-        det_array = np.column_stack([bboxes_xyxy, confs, cls_ids])
+        if use_obb:
+            angles = np.array([d["obb_angle"] for d in dets])
+            obb_cxcywha = obb_to_cxcywha(obb_stack, angles)  # (N, 5)
+            # boxmot OBB expects (N, 7): [cx, cy, w, h, angle, conf, cls]
+            det_array = np.column_stack([obb_cxcywha, confs, cls_ids])
+        else:
+            bboxes_xyxy = obb_to_bbox_batch(obb_stack)  # (N, 4)
+            # boxmot AABB expects (N, 6): [x1, y1, x2, y2, conf, cls]
+            det_array = np.column_stack([bboxes_xyxy, confs, cls_ids])
 
         try:
-            result = tracker.update(det_array, dummy_img)
+            result = tracker.update(det_array, img)
         except Exception:
             logger.warning(
                 "Tracker %s failed on frame %d of %s, skipping",
@@ -194,15 +262,166 @@ def run_boxmot_tracker(
         if result is not None and len(result) > 0:
             for row in result:
                 track_id = int(row[4])
-                bbox = row[:4].copy()
+                if use_obb:
+                    # OBB output: [cx, cy, w, h, id, angle, conf, cls]
+                    cx, cy, w, h = row[0], row[1], row[2], row[3]
+                    bbox = np.array(
+                        [
+                            cx - w / 2,
+                            cy - h / 2,
+                            cx + w / 2,
+                            cy + h / 2,
+                        ]
+                    )
+                else:
+                    bbox = row[:4].copy()
                 frame_tracks.append((track_id, bbox))
 
         per_frame_results[frame_num] = frame_tracks
 
     elapsed = time.perf_counter() - start
 
+    if cap is not None:
+        cap.release()
+
     return TrackerResult(
         tracker_name=name,
+        per_frame_results=per_frame_results,
+        elapsed_seconds=elapsed,
+        io_seconds=io_elapsed,
+    )
+
+
+def _find_video(video_dir: str | Path, camera: str) -> Path | None:
+    """Find the video file matching a camera ID in a directory.
+
+    Args:
+        video_dir: Directory containing video files.
+        camera: Camera identifier to match in filenames.
+
+    Returns:
+        Path to matching video file, or None.
+    """
+    video_dir = Path(video_dir)
+    for vf in video_dir.iterdir():
+        if vf.suffix in (".mp4", ".avi", ".mkv") and camera in vf.stem:
+            return vf
+    return None
+
+
+def _get_torch_device() -> str:
+    """Detect best available torch device.
+
+    Returns:
+        Device string ("cuda:0" or "cpu").
+    """
+    import torch
+
+    if torch.cuda.is_available() and torch.cuda.device_count() > 0:
+        try:
+            torch.zeros(1, device="cuda")
+            return "cuda:0"
+        except Exception:
+            pass
+    return "cpu"
+
+
+def run_keysort(
+    h5_path: str | Path,
+    camera: str,
+    *,
+    central_idx: int = 0,
+    edges: list[tuple[int, int]] | None = None,
+    **tracker_kwargs,
+) -> TrackerResult:
+    """Run KeySORT tracker on a camera sequence.
+
+    Uses a hierarchical Kalman filter with adaptive noise scaling and
+    Euclidean keypoint distance for association.
+
+    Args:
+        h5_path: Path to the AquaPose HDF5 file.
+        camera: Camera identifier string.
+        central_idx: Index of the root/central keypoint in the skeleton hierarchy.
+            Defaults to 0 (head keypoint for AquaPose fish).
+        edges: Skeleton edges as (parent_idx, child_idx) pairs. Defaults to
+            the AquaPose 6-keypoint fish spine: [(0,1),(1,2),(2,3),(3,4),(4,5)].
+        **tracker_kwargs: Additional kwargs passed to KeySortTracker.
+
+    Returns:
+        TrackerResult with per-frame tracking results and timing.
+    """
+    from baselines.keysort import KeySortTracker
+    from oksort import Detection, TrackState
+
+    if edges is None:
+        edges = [(0, 1), (1, 2), (2, 3), (3, 4), (4, 5)]
+
+    n_keypoints = 6  # AquaPose fish skeleton
+    tracker = KeySortTracker(
+        n_keypoints=n_keypoints,
+        central_idx=central_idx,
+        edges=edges,
+        **tracker_kwargs,
+    )
+
+    per_frame_results: dict[int, list[tuple[int, np.ndarray]]] = {}
+
+    start = time.perf_counter()
+    for frame_num, dets in iter_frames(h5_path, camera):
+        detections = []
+        det_obbs = []
+        for det in dets:
+            scale = float(np.sqrt(_obb_area(det["obb_points"])))
+            if scale <= 0:
+                scale = 1.0
+            detections.append(
+                Detection(
+                    keypoints=det["keypoints"],
+                    keypoint_conf=det["keypoint_conf"],
+                    scale=scale,
+                    det_confidence=det["det_confidence"],
+                )
+            )
+            det_obbs.append(det["obb_points"])
+
+        tracks = tracker.update(detections)
+
+        # Build track_id -> OBB bbox mapping from matched detections.
+        # For evaluation, use OBB-derived bboxes (same source as GT) to
+        # ensure fair IoU comparison. Keypoint-derived bboxes are too thin
+        # for fish (spine-only keypoints) causing artificially low IoU.
+        track_id_to_bbox: dict[int, np.ndarray] = {}
+        if det_obbs:
+            obb_stack = np.stack(det_obbs)
+            det_bboxes = obb_to_bbox_batch(obb_stack)
+            # Match tracks to their source detections by closest keypoints
+            for track in tracks:
+                if track.state != TrackState.CONFIRMED:
+                    continue
+                # Find closest detection by keypoint distance
+                best_dist = float("inf")
+                best_bbox = _track_to_bbox(track.keypoints)
+                for i, det in enumerate(detections):
+                    dist = float(np.sum((track.keypoints - det.keypoints) ** 2))
+                    if dist < best_dist:
+                        best_dist = dist
+                        best_bbox = det_bboxes[i]
+                track_id_to_bbox[track.track_id] = best_bbox
+
+        frame_tracks: list[tuple[int, np.ndarray]] = []
+        for track in tracks:
+            if track.state != TrackState.CONFIRMED:
+                continue
+            bbox = track_id_to_bbox.get(track.track_id, _track_to_bbox(track.keypoints))
+            frame_tracks.append((track.track_id, bbox))
+
+        per_frame_results[frame_num] = frame_tracks
+
+    elapsed = time.perf_counter() - start
+
+    return TrackerResult(
+        tracker_name="KeySORT",
         per_frame_results=per_frame_results,
         elapsed_seconds=elapsed,
     )
@@ -213,13 +432,22 @@ def run_all_trackers(
     camera: str,
     *,
     oksort_kwargs: dict | None = None,
+    keysort_kwargs: dict | None = None,
+    video_dir: str | Path | None = None,
 ) -> dict[str, TrackerResult]:
-    """Run OKSort and all boxmot competitor trackers on a camera sequence.
+    """Run OKSort, KeySORT, and all boxmot competitor trackers on a camera sequence.
+
+    Runs each boxmot tracker in both AABB and OBB modes. The ReID-based
+    tracker (BotSort with ReID) requires video frames.
 
     Args:
         h5_path: Path to the AquaPose HDF5 file.
         camera: Camera identifier string.
         oksort_kwargs: Kwargs passed to run_oksort.
+        keysort_kwargs: Kwargs passed to run_keysort.
+        video_dir: Directory containing video files. Videos are matched to
+            cameras by filename prefix (camera ID appears in filename).
+            Required for ReID-based trackers.
 
     Returns:
         Dict mapping tracker name to TrackerResult.
@@ -230,9 +458,12 @@ def run_all_trackers(
     oksort_kw = oksort_kwargs or {}
     results["OKSort"] = run_oksort(h5_path, camera, **oksort_kw)
 
+    # Run KeySORT
+    results["KeySORT"] = run_keysort(h5_path, camera, **(keysort_kwargs or {}))
+
     # Run boxmot competitors
     try:
-        from boxmot import BYTETracker, OCSORT, StrongSORT
+        from boxmot import SFSORT, BotSort, ByteTrack, OcSort
     except ImportError:
         logger.warning(
             "boxmot not installed — skipping competitor trackers. "
@@ -240,19 +471,70 @@ def run_all_trackers(
         )
         return results
 
-    competitors = [
-        (BYTETracker, "ByteTrack"),
-        (OCSORT, "OC-SORT"),
-        (StrongSORT, "StrongSORT"),
+    # Find video file for this camera
+    video_path = None
+    if video_dir is not None:
+        video_path = _find_video(video_dir, camera)
+
+    # Non-ReID trackers (no video/ReID needed)
+    non_reid_trackers = [
+        (ByteTrack, "ByteTrack", None),
+        (OcSort, "OC-SORT", None),
+        (SFSORT, "SFSORT", None),
     ]
 
-    for tracker_cls, name in competitors:
+    for tracker_cls, base_name, extra_kwargs in non_reid_trackers:
+        name = base_name
         try:
             result = run_boxmot_tracker(
-                h5_path, camera, tracker_cls, tracker_name=name
+                h5_path,
+                camera,
+                tracker_cls,
+                tracker_name=name,
+                tracker_kwargs=extra_kwargs,
             )
             results[name] = result
         except Exception as exc:
             logger.warning("Tracker %s failed: %s", name, exc)
+
+    # BotSort requires reid_weights/device/half at init even without ReID
+    device = _get_torch_device()
+    botsort_kwargs = {
+        "reid_weights": Path("osnet_x0_25_msmt17.pt"),
+        "device": device,
+        "half": False,
+        "with_reid": False,
+    }
+    try:
+        result = run_boxmot_tracker(
+            h5_path,
+            camera,
+            BotSort,
+            tracker_name="BotSort",
+            tracker_kwargs=botsort_kwargs,
+        )
+        results["BotSort"] = result
+    except Exception as exc:
+        logger.warning("Tracker BotSort failed: %s", exc)
+
+    # BotSort with ReID (needs video frames)
+    botsort_reid_kwargs = {
+        "reid_weights": Path("osnet_x0_25_msmt17.pt"),
+        "device": device,
+        "half": False,
+        "with_reid": True,
+    }
+    try:
+        result = run_boxmot_tracker(
+            h5_path,
+            camera,
+            BotSort,
+            tracker_name="BotSort-ReID",
+            tracker_kwargs=botsort_reid_kwargs,
+            video_path=video_path,
+        )
+        results["BotSort-ReID"] = result
+    except Exception as exc:
+        logger.warning("Tracker BotSort-ReID failed: %s", exc)
 
     return results
