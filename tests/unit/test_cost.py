@@ -133,12 +133,14 @@ class TestOcmCostMatrix:
         ocm = ocm_cost_matrix(pred_kps, det_kps, heading_indices=(0, 2))
         npt.assert_allclose(ocm[0, 0], 0.0, atol=1e-10)
 
-    def test_zero_length_heading_zero_similarity(self) -> None:
-        """Zero-length heading vector produces OCM = 0.0."""
+    def test_zero_length_heading_parallel_similarity(self) -> None:
+        """Zero-length heading defaults to [1,0] — treated as parallel."""
         pred_kps = np.array([[[0.0, 0.0], [0.0, 0.0], [0.0, 0.0]]])
         det_kps = np.array([[[0.0, 0.0], [0.0, 0.0], [2.0, 0.0]]])
         ocm = ocm_cost_matrix(pred_kps, det_kps, heading_indices=(0, 2))
-        npt.assert_allclose(ocm[0, 0], 0.0, atol=1e-10)
+        # Both degenerate pred heading and valid det heading [2,0] align
+        # with default [1,0], so OCM = 1.0
+        npt.assert_allclose(ocm[0, 0], 1.0, atol=1e-10)
 
     def test_output_shape(self) -> None:
         """OCM matrix has shape (N, M)."""

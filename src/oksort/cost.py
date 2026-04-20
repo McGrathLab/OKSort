@@ -42,8 +42,11 @@ def oks_cost_matrix(
     diff = pred_kps[:, np.newaxis, :, :] - det_kps[np.newaxis, :, :, :]
     d_sq = np.sum(diff**2, axis=-1)  # (N, M, K)
 
+    # Clamp scales to floor of 1.0 to avoid degenerate OKS for tiny objects
+    clamped_scales = np.maximum(scales, 1.0)
+
     # Denominator: 2 * scale^2 * sigma^2, broadcast to (M, K)
-    denom = 2.0 * (scales[:, np.newaxis] ** 2) * (sigmas[np.newaxis, :] ** 2)
+    denom = 2.0 * (clamped_scales[:, np.newaxis] ** 2) * (sigmas[np.newaxis, :] ** 2)
 
     # Per-keypoint OKS: (N, M, K)
     oks_per_kp = np.exp(-d_sq / denom[np.newaxis, :, :])
@@ -95,24 +98,25 @@ def ocm_cost_matrix(
     pred_norm = np.linalg.norm(pred_heading, axis=-1, keepdims=True)  # (N, 1)
     det_norm = np.linalg.norm(det_heading, axis=-1, keepdims=True)  # (M, 1)
 
-    # Normalize, replacing zero-norm vectors with zeros
-    eps = 1e-8
-    safe_pred_norm = np.where(pred_norm > eps, pred_norm, 1.0)
-    safe_det_norm = np.where(det_norm > eps, det_norm, 1.0)
-    pred_unit = np.where(pred_norm > eps, pred_heading / safe_pred_norm, 0.0)
-    det_unit = np.where(det_norm > eps, det_heading / safe_det_norm, 0.0)
+    # Normalize; degenerate (zero-length) vectors get default [1, 0]
+    # (matching source: collapsed keypoints treated as parallel = similar)
+    eps = 1e-9
+    default_heading = np.array([1.0, 0.0])
+    pred_is_zero = pred_norm.squeeze(-1) <= eps  # (N,)
+    det_is_zero = det_norm.squeeze(-1) <= eps  # (M,)
+
+    safe_pred_norm = np.maximum(pred_norm, eps)
+    safe_det_norm = np.maximum(det_norm, eps)
+    pred_unit = pred_heading / safe_pred_norm
+    det_unit = det_heading / safe_det_norm
+    pred_unit[pred_is_zero] = default_heading
+    det_unit[det_is_zero] = default_heading
 
     # Cosine similarity: (N, M) via dot product
     cos_sim = pred_unit @ det_unit.T  # (N, M)
 
     # Clamp to [0, 1]: anti-parallel treated as dissimilar
     ocm = np.clip(cos_sim, 0.0, 1.0)
-
-    # Zero-length vectors should produce 0.0
-    pred_is_zero = pred_norm.squeeze(-1) <= eps  # (N,)
-    det_is_zero = det_norm.squeeze(-1) <= eps  # (M,)
-    zero_mask = pred_is_zero[:, np.newaxis] | det_is_zero[np.newaxis, :]
-    ocm = np.where(zero_mask, 0.0, ocm)
 
     return ocm
 

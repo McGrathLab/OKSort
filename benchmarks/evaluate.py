@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import logging
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
 
 from .adapters import write_mot_gt, write_mot_tracker, write_seqinfo
@@ -168,6 +168,9 @@ def run_trackeval(
 
     _write_seqmap(benchmark_root, cameras)
 
+    # Resolve to absolute paths for TrackEval
+    benchmark_root = Path(benchmark_root).resolve()
+
     eval_config = trackeval.Evaluator.get_default_eval_config()
     eval_config["USE_PARALLEL"] = False
     eval_config["PRINT_RESULTS"] = False
@@ -185,6 +188,7 @@ def run_trackeval(
     dataset_config["TRACKERS_TO_EVAL"] = tracker_names
     dataset_config["SPLIT_TO_EVAL"] = "train"
     dataset_config["BENCHMARK"] = ""
+    dataset_config["SKIP_SPLIT_FOL"] = True
     dataset_config["OUTPUT_FOLDER"] = str(benchmark_root / "trackeval_output")
 
     evaluator = trackeval.Evaluator(eval_config)
@@ -200,7 +204,7 @@ def run_trackeval(
     # Extract metrics from TrackEval output
     results: dict[str, dict[str, dict[str, float]]] = {}
 
-    dataset_key = list(output_res.keys())[0]
+    dataset_key = next(iter(output_res.keys()))
     for tracker_name in tracker_names:
         results[tracker_name] = {}
         tracker_data = output_res[dataset_key].get(tracker_name, {})
@@ -212,9 +216,13 @@ def run_trackeval(
 
             seq_data = tracker_data[seq_key]
 
-            hota = float(seq_data["HOTA"]["HOTA"].mean())
-            mota = float(seq_data["CLEAR"]["MOTA"])
-            idf1 = float(seq_data["Identity"]["IDF1"])
+            # TrackEval nests results under class name (e.g., "pedestrian")
+            cls_key = next(iter(seq_data.keys()))
+            cls_data = seq_data[cls_key]
+
+            hota = float(cls_data["HOTA"]["HOTA"].mean())
+            mota = float(cls_data["CLEAR"]["MOTA"])
+            idf1 = float(cls_data["Identity"]["IDF1"])
 
             results[tracker_name][camera] = {
                 "HOTA": hota,

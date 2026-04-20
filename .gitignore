@@ -97,3 +97,6 @@ dmypy.json
 tmp/
 .planning/
 data/
+*.pt
+analyze_gaps.py
+run_benchmark.py

@@ -330,7 +330,7 @@ def run_keysort(
     h5_path: str | Path,
     camera: str,
     *,
-    central_idx: int = 0,
+    central_idx: int = 3,
     edges: list[tuple[int, int]] | None = None,
     **tracker_kwargs,
 ) -> TrackerResult:
@@ -343,9 +343,12 @@ def run_keysort(
         h5_path: Path to the AquaPose HDF5 file.
         camera: Camera identifier string.
         central_idx: Index of the root/central keypoint in the skeleton hierarchy.
-            Defaults to 0 (head keypoint for AquaPose fish).
+            Defaults to 3 (spine1 for AquaPose fish — body center, least
+            occluded, minimises skeleton rank).
         edges: Skeleton edges as (parent_idx, child_idx) pairs. Defaults to
-            the AquaPose 6-keypoint fish spine: [(0,1),(1,2),(2,3),(3,4),(4,5)].
+            a branching topology rooted at spine1 for the AquaPose 6-keypoint
+            fish skeleton: snout(0), l_eye(1), r_eye(2), spine1(3), spine2(4),
+            tail(5).
         **tracker_kwargs: Additional kwargs passed to KeySortTracker.
 
     Returns:
@@ -355,7 +358,12 @@ def run_keysort(
     from oksort import Detection, TrackState
 
     if edges is None:
-        edges = [(0, 1), (1, 2), (2, 3), (3, 4), (4, 5)]
+        # AquaPose 6-kp fish: snout(0), l_eye(1), r_eye(2), spine1(3),
+        # spine2(4), tail(5). Linear skeleton, so the hierarchical tree
+        # branches from spine1 in both directions:
+        #   spine1(3) → r_eye(2) → l_eye(1) → snout(0)
+        #   spine1(3) → spine2(4) → tail(5)
+        edges = [(3, 2), (2, 1), (1, 0), (3, 4), (4, 5)]
 
     n_keypoints = 6  # AquaPose fish skeleton
     tracker = KeySortTracker(
@@ -536,5 +544,25 @@ def run_all_trackers(
         results["BotSort-ReID"] = result
     except Exception as exc:
         logger.warning("Tracker BotSort-ReID failed: %s", exc)
+
+    # StrongSORT (ReID, needs video frames)
+    try:
+        from boxmot import StrongSort
+
+        result = run_boxmot_tracker(
+            h5_path,
+            camera,
+            StrongSort,
+            tracker_name="StrongSORT",
+            tracker_kwargs={
+                "reid_weights": Path("osnet_x0_25_msmt17.pt"),
+                "device": device,
+                "half": False,
+            },
+            video_path=video_path,
+        )
+        results["StrongSORT"] = result
+    except Exception as exc:
+        logger.warning("Tracker StrongSORT failed: %s", exc)
 
     return results

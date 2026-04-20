@@ -274,21 +274,25 @@ class HierarchicalKalmanFilter:
         tr_S_hat = np.trace(S_hat)
         alpha = tr_S / tr_S_hat if tr_S_hat >= tr_S and tr_S_hat > 1e-12 else 1.0
 
-        # Gamma mitigation using innovation sign history
-        K_obs = len(obs_indices)
-        obs_dim = 2 * K_obs
-        if len(self._innov_history) > 0 and obs_dim > 0:
-            # Stack history: shape (m, obs_dim) — pad/truncate to obs_dim
-            m = len(self._innov_history)
-            gamma_sum = 0.0
-            for past_y in self._innov_history:
-                # Align dimensions: use min length to handle size changes
-                min_len = min(len(past_y), obs_dim)
-                signs = np.sign(past_y[:min_len]) * np.sign(y[:min_len])
-                if len(y[:min_len]) > 0:
-                    # sum of |sign(y_n-j,i)| weighted by sign similarity
-                    gamma_sum += float(np.sum(np.abs(signs)))
-            gamma = gamma_sum / (K_obs * m) if m > 0 and obs_dim > 0 else 0.0
+        # Gamma mitigation using innovation sign history (Perneel eq. B.29-B.30)
+        # gamma_{n,i} = (1/m) * |sum_{j=0}^{m-1} sign(y_{n-j,i})|
+        # gamma_n = (1/k) * sum_i gamma_{n,i}
+        # Include current innovation in the history for gamma computation
+        obs_dim = 2 * len(obs_indices)
+        all_innovations = [*list(self._innov_history), y]
+        m = len(all_innovations)
+        if m > 1 and obs_dim > 0:
+            gamma_per_dim = np.zeros(obs_dim)
+            for dim_i in range(obs_dim):
+                sign_sum = 0.0
+                count = 0
+                for past_y in all_innovations:
+                    if dim_i < len(past_y):
+                        sign_sum += np.sign(past_y[dim_i])
+                        count += 1
+                if count > 0:
+                    gamma_per_dim[dim_i] = abs(sign_sum) / count
+            gamma = float(np.mean(gamma_per_dim))
             alpha = 1.0 - gamma * (1.0 - alpha)
         alpha = float(np.clip(alpha, 1e-8, 1.0))
 

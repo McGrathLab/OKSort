@@ -6,7 +6,6 @@ from pathlib import Path
 
 import h5py
 import numpy as np
-import pytest
 
 from benchmarks.evaluate import (
     BenchmarkResults,
@@ -55,11 +54,11 @@ class TestPrepareMOTDirectory:
         h5_path = tmp_path / "test.h5"
         _create_mock_h5(h5_path)
 
-        benchmark_root, frame_maps = prepare_mot_directory(
+        benchmark_root, _frame_maps = prepare_mot_directory(
             tmp_path / "output", h5_path, ["test_cam"]
         )
 
-        gt_dir = benchmark_root / "gt" / "mot_challenge" / "test_cam-train" / "gt"
+        gt_dir = benchmark_root / "gt" / "mot_challenge" / "test_cam" / "gt"
         assert gt_dir.exists()
         assert (gt_dir / "gt.txt").exists()
 
@@ -71,9 +70,7 @@ class TestPrepareMOTDirectory:
             tmp_path / "output", h5_path, ["test_cam"]
         )
 
-        seqinfo = (
-            benchmark_root / "gt" / "mot_challenge" / "test_cam-train" / "seqinfo.ini"
-        )
+        seqinfo = benchmark_root / "gt" / "mot_challenge" / "test_cam" / "seqinfo.ini"
         assert seqinfo.exists()
 
     def test_returns_frame_maps(self, tmp_path: Path) -> None:
@@ -120,7 +117,6 @@ class TestWriteTrackerResults:
             benchmark_root
             / "trackers"
             / "mot_challenge"
-            / "test_cam-train"
             / "OKSort"
             / "data"
             / "test_cam.txt"
@@ -143,9 +139,7 @@ class TestBenchmarkResultsDataclass:
             aggregated={"HOTA": 0.5, "MOTA": 0.6, "IDF1": 0.7},
             elapsed_seconds=1.0,
         )
-        results = BenchmarkResults(
-            trackers=[tracker_metrics], cameras=["cam_a"]
-        )
+        results = BenchmarkResults(trackers=[tracker_metrics], cameras=["cam_a"])
         assert len(results.trackers) == 1
         assert results.trackers[0].tracker_name == "OKSort"
         assert results.trackers[0].aggregated["HOTA"] == 0.5

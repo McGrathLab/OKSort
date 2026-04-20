@@ -9,18 +9,18 @@ Requirements for initial release. Each maps to roadmap phases.
 
 ### Core Types & Math
 
-- [ ] **CORE-01**: Tracker accepts keypoints (K,2), keypoint_conf (K,), and a scale value (float) per detection, for arbitrary K
-- [ ] **CORE-02**: OKS cost matrix computed from predicted and detected keypoints, weighted by per-keypoint confidence and normalized by object scale
-- [ ] **CORE-03**: Per-keypoint sigmas default to uniform value (0.05) with user override via array or dict
-- [ ] **CORE-04**: OCM cost matrix computed from heading vectors derived from user-specified keypoint index pair
-- [ ] **CORE-05**: Combined cost = (1 - OKS) + lambda_ocm * (1 - OCM), with configurable lambda_ocm weight
-- [ ] **CORE-06**: Gating: pairs exceeding max distance or cost threshold are set to infinity before assignment
+- [x] **CORE-01**: Tracker accepts keypoints (K,2), keypoint_conf (K,), and a scale value (float) per detection, for arbitrary K
+- [x] **CORE-02**: OKS cost matrix computed from predicted and detected keypoints, weighted by per-keypoint confidence and normalized by object scale
+- [x] **CORE-03**: Per-keypoint sigmas default to uniform value (0.05) with user override via array or dict
+- [x] **CORE-04**: OCM cost matrix computed from heading vectors derived from user-specified keypoint index pair
+- [x] **CORE-05**: Combined cost = (1 - OKS) + lambda_ocm * (1 - OCM), with configurable lambda_ocm weight
+- [x] **CORE-06**: Gating: pairs exceeding max distance or cost threshold are set to infinity before assignment
 
 ### Kalman Filter
 
-- [ ] **KF-01**: Constant-velocity Kalman filter with 4K-dimensional state (x,y + vx,vy per keypoint) for arbitrary K
-- [ ] **KF-02**: Measurement noise R scaled by inverse of per-keypoint detection confidence
-- [ ] **KF-03**: Kalman filter supports predict, update, and state get/set for serialization
+- [x] **KF-01**: Constant-velocity Kalman filter with 4K-dimensional state (x,y + vx,vy per keypoint) for arbitrary K
+- [x] **KF-02**: Measurement noise R scaled by inverse of per-keypoint detection confidence
+- [x] **KF-03**: Kalman filter supports predict, update, and state get/set for serialization
 
 ### Tracker Engine
 

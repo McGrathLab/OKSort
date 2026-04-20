@@ -20,9 +20,9 @@ class TestKalmanFilterConstruction:
         assert state["n_keypoints"] == k
 
     def test_default_base_r(self) -> None:
-        """Default base_r is 1.0."""
+        """Default base_r is 10.0 (matches AquaPose source)."""
         kf = KeypointKalmanFilter(n_keypoints=4)
-        assert kf._base_r == 1.0
+        assert kf._base_r == 10.0
 
     def test_custom_base_r(self) -> None:
         """Custom base_r is stored."""
@@ -125,10 +125,14 @@ class TestKalmanFilterUpdate:
         assert np.all(diff < 3.0)  # Reasonable closeness
 
     def test_low_confidence_high_noise(self) -> None:
-        """Low confidence produces high measurement noise."""
-        kf = KeypointKalmanFilter(n_keypoints=2, base_r=1.0)
+        """Low confidence produces high measurement noise, trusting prior more."""
+        kf = KeypointKalmanFilter(n_keypoints=2, base_r=10.0)
         prior_kps = np.array([[0.0, 0.0], [1.0, 1.0]])
         kf.initiate(prior_kps, np.ones(2))
+        # Run several predict/update cycles with high-conf to tighten covariance
+        for _ in range(10):
+            kf.predict()
+            kf.update(prior_kps, np.ones(2))
         kf.predict()
 
         # Update with very low confidence — should trust prior more

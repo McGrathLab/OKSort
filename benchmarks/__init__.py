@@ -3,6 +3,7 @@
 from .adapters import (
     obb_to_bbox,
     obb_to_bbox_batch,
+    obb_to_cxcywha,
     write_mot_gt,
     write_mot_tracker,
     write_seqinfo,
@@ -49,6 +50,7 @@ __all__: list[str] = [
     "load_sequences",
     "obb_to_bbox",
     "obb_to_bbox_batch",
+    "obb_to_cxcywha",
     "plot_all",
     "plot_frame_comparison",
     "plot_metrics_bar",

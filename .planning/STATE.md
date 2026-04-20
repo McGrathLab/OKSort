@@ -25,7 +25,7 @@ See: .planning/PROJECT.md (updated 2026-03-24)
 Phase: 1 of 3 (Core Types & Math)
 Plan: 0 of TBD in current phase
 Status: Ready to plan
-Last activity: 2026-03-24 — Roadmap revised (phase restructure)
+Last activity: 2026-03-25 - Completed quick task 1: Implement KeySORT baseline tracker for benchmarking against OKSort
 
 Progress: [░░░░░░░░░░] 0%
 
@@ -69,6 +69,12 @@ None yet.
 
 - [Pre-Phase 3]: boxmot ^16.0 `.update()` call signature and OBB input mode need verification before implementing competitor wrapper — research flag from SUMMARY.md
 - [Pre-Phase 3]: TrackEval programmatic invocation (subprocess vs direct import) unresolved — research flag from SUMMARY.md
+
+### Quick Tasks Completed
+
+| # | Description | Date | Commit | Directory |
+|---|-------------|------|--------|-----------|
+| 1 | Implement KeySORT baseline tracker for benchmarking against OKSort | 2026-03-25 | 1881bbd | [1-implement-keysort-baseline-tracker-for-b](./quick/1-implement-keysort-baseline-tracker-for-b/) |
 
 ## Session Continuity
 

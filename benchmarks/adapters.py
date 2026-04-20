@@ -41,6 +41,24 @@ def obb_to_bbox_batch(obb_points: np.ndarray) -> np.ndarray:
     return np.column_stack([x1, y1, x2, y2])
 
 
+def obb_to_cxcywha(obb_points: np.ndarray, obb_angles: np.ndarray) -> np.ndarray:
+    """Convert OBB corners + angles to boxmot OBB format.
+
+    Args:
+        obb_points: OBB corner coordinates of shape (N, 4, 2).
+        obb_angles: OBB angles in radians of shape (N,).
+
+    Returns:
+        Array of shape (N, 5) with columns [cx, cy, w, h, angle_degrees].
+    """
+    cx = obb_points[:, :, 0].mean(axis=1)
+    cy = obb_points[:, :, 1].mean(axis=1)
+    w = np.linalg.norm(obb_points[:, 1] - obb_points[:, 0], axis=1)
+    h = np.linalg.norm(obb_points[:, 2] - obb_points[:, 1], axis=1)
+    angle_deg = np.degrees(obb_angles)
+    return np.column_stack([cx, cy, w, h, angle_deg])
+
+
 def write_mot_gt(
     output_dir: Path,
     camera: str,
@@ -62,7 +80,7 @@ def write_mot_gt(
     Returns:
         Path to the written gt.txt file.
     """
-    gt_dir = output_dir / "gt" / "mot_challenge" / f"{camera}-train" / "gt"
+    gt_dir = output_dir / "gt" / "mot_challenge" / camera / "gt"
     gt_dir.mkdir(parents=True, exist_ok=True)
     gt_path = gt_dir / "gt.txt"
 
@@ -81,15 +99,26 @@ def write_mot_gt(
     lines: list[str] = []
     for frame_num, dets in rows:
         mapped_frame = frame_map[frame_num]
+        seen_ids: set[int] = set()
         for det in dets:
             gid = det["gt_fish_id"]
             if gid == -1:
                 continue
+            tid = id_remap[gid]
+            # Deduplicate: keep first detection per GT ID per frame
+            if tid in seen_ids:
+                continue
+            if np.any(np.isnan(det["obb_points"])):
+                continue
+            seen_ids.add(tid)
             x1, y1, x2, y2 = obb_to_bbox(det["obb_points"])
             w = x2 - x1
             h = y2 - y1
-            tid = id_remap[gid]
-            lines.append(f"{mapped_frame},{tid},{x1:.2f},{y1:.2f},{w:.2f},{h:.2f},1,1,1.0")
+            if w <= 0 or h <= 0:
+                continue
+            lines.append(
+                f"{mapped_frame},{tid},{x1:.2f},{y1:.2f},{w:.2f},{h:.2f},1,1,1.0"
+            )
 
     gt_path.write_text("\n".join(lines) + "\n" if lines else "", encoding="utf-8")
     return gt_path
@@ -116,14 +145,7 @@ def write_mot_tracker(
     Returns:
         Path to the written tracker output file.
     """
-    tracker_dir = (
-        output_dir
-        / "trackers"
-        / "mot_challenge"
-        / f"{camera}-train"
-        / tracker_name
-        / "data"
-    )
+    tracker_dir = output_dir / "trackers" / "mot_challenge" / tracker_name / "data"
     tracker_dir.mkdir(parents=True, exist_ok=True)
     tracker_path = tracker_dir / f"{camera}.txt"
 
@@ -133,16 +155,18 @@ def write_mot_tracker(
             continue
         mapped_frame = frame_map[frame_num]
         for track_id, bbox_xyxy in per_frame_results[frame_num]:
+            if np.any(np.isnan(bbox_xyxy)) or np.any(np.isinf(bbox_xyxy)):
+                continue
             x1, y1, x2, y2 = bbox_xyxy
             w = x2 - x1
             h = y2 - y1
+            if w <= 0 or h <= 0:
+                continue
             lines.append(
                 f"{mapped_frame},{track_id},{x1:.2f},{y1:.2f},{w:.2f},{h:.2f},-1,-1,-1,-1"
             )
 
-    tracker_path.write_text(
-        "\n".join(lines) + "\n" if lines else "", encoding="utf-8"
-    )
+    tracker_path.write_text("\n".join(lines) + "\n" if lines else "", encoding="utf-8")
     return tracker_path
 
 
@@ -166,7 +190,7 @@ def write_seqinfo(
     Returns:
         Path to the written seqinfo.ini file.
     """
-    seq_dir = output_dir / "gt" / "mot_challenge" / f"{camera}-train"
+    seq_dir = output_dir / "gt" / "mot_challenge" / camera
     seq_dir.mkdir(parents=True, exist_ok=True)
     seqinfo_path = seq_dir / "seqinfo.ini"
 

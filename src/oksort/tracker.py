@@ -35,7 +35,7 @@ class _Track:
         initial_keypoints: np.ndarray,
         initial_keypoint_conf: np.ndarray,
         n_init: int = 3,
-        base_r: float = 1.0,
+        base_r: float = 10.0,
     ) -> None:
         self.track_id = track_id
         self.n_keypoints = n_keypoints
@@ -198,12 +198,12 @@ class KeypointTracker:
         self,
         n_keypoints: int,
         *,
-        max_age: int = 15,
+        max_age: int = 30,
         n_init: int = 3,
-        det_thresh: float = 0.5,
-        track_thresh: float | None = None,
-        birth_thresh: float | None = None,
-        base_r: float = 1.0,
+        det_thresh: float = 0.05,
+        track_thresh: float | None = 0.3,
+        birth_thresh: float | None = 0.5,
+        base_r: float = 10.0,
         lambda_ocm: float = 0.2,
         sigmas: np.ndarray | None = None,
         match_cost_threshold: float = 1.2,

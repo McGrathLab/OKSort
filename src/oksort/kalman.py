@@ -26,7 +26,7 @@ class KeypointKalmanFilter:
     def __init__(
         self,
         n_keypoints: int,
-        base_r: float = 1.0,
+        base_r: float = 10.0,
         process_noise_position: float = 1.0,
         process_noise_velocity: float = 0.01,
     ) -> None:
@@ -130,16 +130,15 @@ class KeypointKalmanFilter:
             self._mean[base + 1] = keypoints[i, 1]  # y
             # velocities remain zero
 
-        # Initial covariance: small for positions, large for velocities
+        # Initial covariance: match AquaPose source — 10.0 for positions,
+        # 1000.0 for velocities (high uncertainty in initial velocity)
         self._covariance = np.zeros((self._dim_state, self._dim_state))
         for i in range(self._n_keypoints):
             base = 4 * i
-            conf = max(keypoint_conf[i], 1e-4)
-            pos_var = self._base_r / conf
-            self._covariance[base, base] = pos_var
-            self._covariance[base + 1, base + 1] = pos_var
-            self._covariance[base + 2, base + 2] = 10.0  # large velocity uncertainty
-            self._covariance[base + 3, base + 3] = 10.0
+            self._covariance[base, base] = 10.0  # position x
+            self._covariance[base + 1, base + 1] = 10.0  # position y
+            self._covariance[base + 2, base + 2] = 1000.0  # velocity x
+            self._covariance[base + 3, base + 3] = 1000.0  # velocity y
 
     def predict(self) -> None:
         """Predict next state using constant-velocity model.
@@ -166,7 +165,7 @@ class KeypointKalmanFilter:
         # Build measurement noise R
         R = np.zeros((self._dim_meas, self._dim_meas))
         for i in range(self._n_keypoints):
-            conf = max(keypoint_conf[i], 1e-4)
+            conf = max(keypoint_conf[i], 1e-6)
             noise = self._base_r / conf
             R[2 * i, 2 * i] = noise  # x noise
             R[2 * i + 1, 2 * i + 1] = noise  # y noise
@@ -236,7 +235,7 @@ class KeypointKalmanFilter:
     def from_state(
         cls,
         state: dict[str, Any],
-        base_r: float = 1.0,
+        base_r: float = 10.0,
         process_noise_position: float = 1.0,
         process_noise_velocity: float = 0.01,
     ) -> "KeypointKalmanFilter":
