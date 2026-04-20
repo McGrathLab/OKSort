@@ -31,7 +31,6 @@ class TestObbToBbox:
     def test_rotated_rectangle(self) -> None:
         """Rotated OBB should produce enclosing axis-aligned bbox."""
         # 45-degree rotated square centered at (50, 50) with half-diagonal 10
-        d = 10 * np.sqrt(2) / 2
         obb = np.array(
             [[50, 50 - 10], [50 + 10, 50], [50, 50 + 10], [50 - 10, 50]],
             dtype=np.float32,
@@ -101,9 +100,7 @@ class TestWriteMotGt:
                 },
             ],
         }
-        gt_path = write_mot_gt(
-            tmp_path, "cam_a", _make_frames_iter(dets), frame_map
-        )
+        gt_path = write_mot_gt(tmp_path, "cam_a", _make_frames_iter(dets), frame_map)
         assert gt_path.exists()
         lines = gt_path.read_text().strip().split("\n")
         assert len(lines) == 3
@@ -133,9 +130,7 @@ class TestWriteMotGt:
                 },
             ],
         }
-        gt_path = write_mot_gt(
-            tmp_path, "cam_a", _make_frames_iter(dets), frame_map
-        )
+        gt_path = write_mot_gt(tmp_path, "cam_a", _make_frames_iter(dets), frame_map)
         lines = gt_path.read_text().strip().split("\n")
         assert len(lines) == 1  # Only the non-FP detection
 
@@ -157,9 +152,7 @@ class TestWriteMotGt:
                 },
             ],
         }
-        gt_path = write_mot_gt(
-            tmp_path, "cam_a", _make_frames_iter(dets), frame_map
-        )
+        gt_path = write_mot_gt(tmp_path, "cam_a", _make_frames_iter(dets), frame_map)
         lines = gt_path.read_text().strip().split("\n")
         ids = [line.split(",")[1] for line in lines]
         assert ids == ["1", "2"]  # 5->1, 8->2
@@ -174,9 +167,7 @@ class TestWriteMotTracker:
             10: [(1, np.array([0.0, 0.0, 10.0, 5.0]))],
             20: [(1, np.array([1.0, 1.0, 11.0, 6.0]))],
         }
-        path = write_mot_tracker(
-            tmp_path, "cam_a", "OKSort", results, frame_map
-        )
+        path = write_mot_tracker(tmp_path, "cam_a", "OKSort", results, frame_map)
         assert path.exists()
         lines = path.read_text().strip().split("\n")
         assert len(lines) == 2
@@ -191,9 +182,7 @@ class TestWriteMotTracker:
             10: [(1, np.array([0.0, 0.0, 10.0, 5.0]))],
             999: [(2, np.array([5.0, 5.0, 15.0, 15.0]))],  # Not in frame_map
         }
-        path = write_mot_tracker(
-            tmp_path, "cam_a", "OKSort", results, frame_map
-        )
+        path = write_mot_tracker(tmp_path, "cam_a", "OKSort", results, frame_map)
         lines = path.read_text().strip().split("\n")
         assert len(lines) == 1
 

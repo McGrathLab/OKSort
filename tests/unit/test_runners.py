@@ -26,7 +26,12 @@ def _create_mock_h5(path: Path) -> None:
     obb_points = np.zeros((n_dets, 4, 2), dtype=np.float32)
     for i in range(n_dets):
         cx, cy = keypoints[i, 0]  # Use first keypoint as center
-        obb_points[i] = [[cx - 5, cy - 5], [cx + 5, cy - 5], [cx + 5, cy + 5], [cx - 5, cy + 5]]
+        obb_points[i] = [
+            [cx - 5, cy - 5],
+            [cx + 5, cy - 5],
+            [cx + 5, cy + 5],
+            [cx - 5, cy + 5],
+        ]
     obb_angle = np.zeros(n_dets, dtype=np.float32)
 
     with h5py.File(path, "w") as f:
@@ -96,7 +101,7 @@ class TestRunOksort:
         h5_path = tmp_path / "test.h5"
         _create_mock_h5(h5_path)
         result = run_oksort(h5_path, "test_cam", det_thresh=0.1, n_init=1)
-        for frame_num, tracks in result.per_frame_results.items():
+        for _frame_num, tracks in result.per_frame_results.items():
             for track_id, bbox in tracks:
                 assert track_id >= 0
                 assert bbox.shape == (4,)
@@ -143,12 +148,10 @@ class TestRunBoxmotTracker:
         )
         mock_cls = MagicMock(return_value=mock_tracker)
 
-        result = run_boxmot_tracker(
-            h5_path, "test_cam", mock_cls, tracker_name="Mock"
-        )
+        result = run_boxmot_tracker(h5_path, "test_cam", mock_cls, tracker_name="Mock")
 
         # Each frame should have 2 tracks
-        for frame_num, tracks in result.per_frame_results.items():
+        for _frame_num, tracks in result.per_frame_results.items():
             assert len(tracks) == 2
             assert tracks[0][0] == 1  # track_id
             assert tracks[1][0] == 2

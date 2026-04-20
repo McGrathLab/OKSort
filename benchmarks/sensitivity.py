@@ -124,9 +124,7 @@ def run_sigma_sensitivity(
         # Run OKSort with these sigmas on all cameras
         tracker_results: dict[str, dict[str, object]] = {"OKSort": {}}
         for camera in cameras:
-            tracker_result = run_oksort(
-                h5_path, camera, sigmas=sigmas, **oksort_kw
-            )
+            tracker_result = run_oksort(h5_path, camera, sigmas=sigmas, **oksort_kw)
             tracker_results["OKSort"][camera] = tracker_result
 
         # Evaluate
@@ -169,9 +167,9 @@ def plot_sensitivity(
     Returns:
         Tuple of (figure_path, csv_path).
     """
-    from .figures import _apply_style, save_figure_with_csv
-
     import matplotlib.pyplot as plt
+
+    from .figures import _apply_style, save_figure_with_csv
 
     _apply_style()
 
@@ -189,7 +187,7 @@ def plot_sensitivity(
             colors.append("#D65F5F")
 
     fig, ax = plt.subplots(figsize=(10, 5))
-    bars = ax.bar(range(len(config_names)), hota_values, color=colors)
+    ax.bar(range(len(config_names)), hota_values, color=colors)
     ax.set_xlabel("Sigma Configuration")
     ax.set_ylabel("HOTA Score")
     ax.set_title("Sigma Sensitivity Analysis \u2014 HOTA by Configuration")
