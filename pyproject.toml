@@ -5,15 +5,16 @@ build-backend = "hatchling.build"
 [project]
 name = "oksort"
 version = "0.1.0"
-description = "TODO: Short project description"
+description = "Keypoint-based multi-object tracking using OKS similarity and OCM cost"
 readme = "README.md"
 requires-python = ">=3.11"
 license = {text = "MIT"}
 authors = [{name = "tlancaster6"}]
-keywords = []
+keywords = ["tracking", "multi-object-tracking", "keypoints", "pose-estimation", "OKS", "computer-vision"]
 
 classifiers = [
-    "Development Status :: 3 - Alpha",
+    "Development Status :: 4 - Beta",
+    "Topic :: Scientific/Engineering :: Image Recognition",
     "Intended Audience :: Developers",
     "Intended Audience :: Science/Research",
     "License :: OSI Approved :: MIT License",
