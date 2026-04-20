@@ -25,7 +25,7 @@ See: .planning/PROJECT.md (updated 2026-03-24)
 Phase: 1 of 3 (Core Types & Math)
 Plan: 0 of TBD in current phase
 Status: Ready to plan
-Last activity: 2026-03-25 - Completed quick task 1: Implement KeySORT baseline tracker for benchmarking against OKSort
+Last activity: 2026-04-20 - Completed quick task 2: Beta release prep (README, pyproject metadata, gitignore)
 
 Progress: [░░░░░░░░░░] 0%
 
@@ -75,9 +75,10 @@ None yet.
 | # | Description | Date | Commit | Directory |
 |---|-------------|------|--------|-----------|
 | 1 | Implement KeySORT baseline tracker for benchmarking against OKSort | 2026-03-25 | 1881bbd | [1-implement-keysort-baseline-tracker-for-b](./quick/1-implement-keysort-baseline-tracker-for-b/) |
+| 2 | Beta release prep: README, pyproject metadata, gitignore | 2026-04-20 | 732af71 | [2-beta-release-prep-readme-pyproject-metad](./quick/2-beta-release-prep-readme-pyproject-metad/) |
 
 ## Session Continuity
 
-Last session: 2026-03-24
-Stopped at: Completed quick task 1 — KeySORT baseline tracker implemented and integrated
+Last session: 2026-04-20
+Stopped at: Completed quick task 2 — Beta release prep (README, pyproject, gitignore)
 Resume file: None
