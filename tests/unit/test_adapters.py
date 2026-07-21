@@ -11,6 +11,7 @@ from benchmarks.adapters import (
     obb_to_bbox,
     obb_to_bbox_batch,
     write_mot_gt,
+    write_mot_gt_bbox,
     write_mot_tracker,
     write_seqinfo,
 )
@@ -156,6 +157,66 @@ class TestWriteMotGt:
         lines = gt_path.read_text().strip().split("\n")
         ids = [line.split(",")[1] for line in lines]
         assert ids == ["1", "2"]  # 5->1, 8->2
+
+
+class TestWriteMotGtBbox:
+    """Tests for the bbox-native MOTChallenge GT file writer."""
+
+    def test_basic_output(self, tmp_path: Path) -> None:
+        frame_map = {10: 1, 20: 2}
+        dets = {
+            10: [
+                {"gt_track_id": 13, "bbox": np.array([0.0, 0.0, 10.0, 5.0])},
+                {"gt_track_id": 14, "bbox": np.array([20.0, 20.0, 30.0, 30.0])},
+            ],
+            20: [
+                {"gt_track_id": 13, "bbox": np.array([1.0, 1.0, 11.0, 6.0])},
+            ],
+        }
+        gt_path = write_mot_gt_bbox(
+            tmp_path, "seq_a", _make_frames_iter(dets), frame_map
+        )
+        assert gt_path.exists()
+        lines = gt_path.read_text().strip().split("\n")
+        assert len(lines) == 3
+        parts = lines[0].split(",")
+        assert len(parts) == 9  # MOT row format, K-agnostic
+        assert parts[0] == "1"
+        assert parts[6] == "1"
+        assert parts[7] == "1"
+        assert parts[8] == "1.0"
+
+    def test_remaps_gt_track_ids_to_positive(self, tmp_path: Path) -> None:
+        frame_map = {10: 1}
+        dets = {
+            10: [
+                {"gt_track_id": 13, "bbox": np.array([0.0, 0.0, 10.0, 5.0])},
+                {"gt_track_id": 14, "bbox": np.array([20.0, 20.0, 30.0, 30.0])},
+            ],
+        }
+        gt_path = write_mot_gt_bbox(
+            tmp_path, "seq_a", _make_frames_iter(dets), frame_map
+        )
+        lines = gt_path.read_text().strip().split("\n")
+        ids = [line.split(",")[1] for line in lines]
+        assert ids == ["1", "2"]  # 13->1, 14->2
+
+    def test_skips_non_finite_bbox(self, tmp_path: Path) -> None:
+        frame_map = {10: 1}
+        dets = {
+            10: [
+                {
+                    "gt_track_id": 13,
+                    "bbox": np.array([float("nan"), 0.0, 10.0, 5.0]),
+                },
+                {"gt_track_id": 14, "bbox": np.array([20.0, 20.0, 30.0, 30.0])},
+            ],
+        }
+        gt_path = write_mot_gt_bbox(
+            tmp_path, "seq_a", _make_frames_iter(dets), frame_map
+        )
+        lines = gt_path.read_text().strip().split("\n")
+        assert len(lines) == 1
 
 
 class TestWriteMotTracker:

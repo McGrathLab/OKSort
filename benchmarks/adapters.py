@@ -124,6 +124,71 @@ def write_mot_gt(
     return gt_path
 
 
+def write_mot_gt_bbox(
+    output_dir: Path,
+    seq_name: str,
+    frames_iter: Iterator[tuple[int, list[dict]]],
+    frame_map: dict[int, int],
+) -> Path:
+    """Write MOTChallenge ground-truth file from bbox-native detection data.
+
+    Bbox-native counterpart of :func:`write_mot_gt` for datasets that ship
+    axis-aligned boxes directly (e.g. PoseTrack21, 3D-POP) instead of
+    AquaPose's OBB corners. Reads ``det["bbox"]`` ([x1, y1, x2, y2]) and
+    ``det["gt_track_id"]`` instead of ``det["obb_points"]``/
+    ``det["gt_fish_id"]``. Remaps raw gt_track_ids to positive 1..N
+    (mirrors :func:`write_mot_gt`'s id_remap pattern).
+
+    Args:
+        output_dir: Root directory for MOTChallenge structure.
+        seq_name: Sequence name.
+        frames_iter: Iterator yielding (frame_number, detections) tuples.
+        frame_map: Mapping from original frame numbers to contiguous
+            1-indexed frame IDs.
+
+    Returns:
+        Path to the written gt.txt file.
+    """
+    gt_dir = output_dir / "gt" / "mot_challenge" / seq_name / "gt"
+    gt_dir.mkdir(parents=True, exist_ok=True)
+    gt_path = gt_dir / "gt.txt"
+
+    all_gt_ids: set[int] = set()
+    rows: list[tuple[int, list[dict]]] = []
+    for frame_num, dets in frames_iter:
+        rows.append((frame_num, dets))
+        for det in dets:
+            all_gt_ids.add(det["gt_track_id"])
+
+    id_remap = {gid: idx + 1 for idx, gid in enumerate(sorted(all_gt_ids))}
+
+    lines: list[str] = []
+    for frame_num, dets in rows:
+        mapped_frame = frame_map[frame_num]
+        seen_ids: set[int] = set()
+        for det in dets:
+            gid = det["gt_track_id"]
+            tid = id_remap[gid]
+            # Deduplicate: keep first detection per GT ID per frame
+            if tid in seen_ids:
+                continue
+            bbox = np.asarray(det["bbox"], dtype=float)
+            if not np.all(np.isfinite(bbox)):
+                continue
+            seen_ids.add(tid)
+            x1, y1, x2, y2 = bbox
+            w = x2 - x1
+            h = y2 - y1
+            if w <= 0 or h <= 0:
+                continue
+            lines.append(
+                f"{mapped_frame},{tid},{x1:.2f},{y1:.2f},{w:.2f},{h:.2f},1,1,1.0"
+            )
+
+    gt_path.write_text("\n".join(lines) + "\n" if lines else "", encoding="utf-8")
+    return gt_path
+
+
 def write_mot_tracker(
     output_dir: Path,
     camera: str,

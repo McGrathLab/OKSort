@@ -9,7 +9,7 @@ from pathlib import Path
 
 import numpy as np
 
-from .adapters import obb_to_bbox_batch, obb_to_cxcywha
+from .adapters import obb_to_bbox, obb_to_bbox_batch, obb_to_cxcywha
 from .loader import iter_frames
 
 logger = logging.getLogger(__name__)
@@ -69,19 +69,59 @@ def _track_to_bbox(keypoints: np.ndarray) -> np.ndarray:
     return np.array([x1, y1, x2, y2])
 
 
+def _resolve_detection_box_and_scale(
+    det: dict,
+) -> tuple[float, np.ndarray]:
+    """Compute (scale, xyxy_bbox) for a single detection dict.
+
+    Uses the bbox-native path (``scale = sqrt(bbox area)``) when the
+    detection carries an axis-aligned ``bbox`` key (e.g. PoseTrack21,
+    3D-POP). Falls back to the OBB-derived path (``scale =
+    sqrt(obb_area)``) for AquaPose-style detections carrying
+    ``obb_points``.
+
+    Args:
+        det: Detection dict with either a ``bbox`` key (axis-aligned
+            [x1, y1, x2, y2]) or an ``obb_points`` key (4, 2 OBB corners).
+
+    Returns:
+        Tuple (scale, bbox_xyxy) where bbox_xyxy has shape (4,).
+    """
+    if "bbox" in det:
+        x1, y1, x2, y2 = (float(v) for v in det["bbox"])
+        area = max((x2 - x1) * (y2 - y1), 0.0)
+        scale = float(np.sqrt(area)) or 1.0
+        return scale, np.array([x1, y1, x2, y2], dtype=float)
+
+    scale = float(np.sqrt(_obb_area(det["obb_points"])))
+    if scale <= 0:
+        scale = 1.0
+    return scale, np.array(obb_to_bbox(det["obb_points"]), dtype=float)
+
+
 def run_oksort(
-    h5_path: str | Path,
-    camera: str,
+    source: str | Path,
+    seq_name: str,
     *,
+    loader_module=None,
+    n_keypoints: int | None = None,
     sigmas: np.ndarray | None = None,
     heading_indices: tuple[int, int] | None = None,
     **tracker_kwargs,
 ) -> TrackerResult:
-    """Run OKSort tracker on a camera sequence.
+    """Run OKSort tracker on a camera/sequence.
 
     Args:
-        h5_path: Path to the AquaPose HDF5 file.
-        camera: Camera identifier string.
+        source: Path (or dataset root) passed through to the loader's
+            ``iter_frames``. For AquaPose this is the HDF5 path; for
+            other datasets (e.g. PoseTrack21) this is the dataset root.
+        seq_name: Camera or sequence identifier string.
+        loader_module: Module exposing ``iter_frames(source, seq_name)``.
+            Defaults to ``benchmarks.loader`` (AquaPose) for backward
+            compatibility.
+        n_keypoints: Number of keypoints (K) for the tracked skeleton.
+            Defaults to 6 (AquaPose fish skeleton) for backward
+            compatibility when not provided.
         sigmas: Per-keypoint OKS sigma values, shape (K,).
         heading_indices: Tuple (idx_from, idx_to) for OCM heading vector.
         **tracker_kwargs: Additional kwargs passed to KeypointTracker.
@@ -91,24 +131,30 @@ def run_oksort(
     """
     from oksort import Detection, KeypointTracker, TrackState
 
-    n_keypoints = 6  # AquaPose fish skeleton
+    resolved_n_keypoints = 6 if n_keypoints is None else n_keypoints
     tracker = KeypointTracker(
-        n_keypoints=n_keypoints,
+        n_keypoints=resolved_n_keypoints,
         sigmas=sigmas,
         heading_indices=heading_indices,
         **tracker_kwargs,
     )
 
+    frames_iter = (
+        iter_frames(source, seq_name)
+        if loader_module is None
+        else loader_module.iter_frames(source, seq_name)
+    )
+
     per_frame_results: dict[int, list[tuple[int, np.ndarray]]] = {}
 
     start = time.perf_counter()
-    for frame_num, dets in iter_frames(h5_path, camera):
+    for frame_num, dets in frames_iter:
+        is_bbox_path = bool(dets) and "bbox" in dets[0]
+
         detections = []
-        det_obbs = []
+        det_bboxes: list[np.ndarray] = []
         for det in dets:
-            scale = float(np.sqrt(_obb_area(det["obb_points"])))
-            if scale <= 0:
-                scale = 1.0
+            scale, bbox = _resolve_detection_box_and_scale(det)
             detections.append(
                 Detection(
                     keypoints=det["keypoints"],
@@ -117,27 +163,24 @@ def run_oksort(
                     det_confidence=det["det_confidence"],
                 )
             )
-            det_obbs.append(det["obb_points"])
+            det_bboxes.append(bbox)
 
         tracks = tracker.update(detections)
 
-        # Build track_id -> OBB bbox mapping from matched detections.
-        # For evaluation, use OBB-derived bboxes (same source as GT) to
-        # ensure fair IoU comparison. Keypoint-derived bboxes are too thin
-        # for fish (spine-only keypoints) causing artificially low IoU.
         track_id_to_bbox: dict[int, np.ndarray] = {}
-        if det_obbs:
-            obb_stack = np.stack(det_obbs)
-            det_bboxes = obb_to_bbox_batch(obb_stack)
-            # Match tracks to their source detections by closest keypoints
+        if not is_bbox_path and det_bboxes:
+            # OBB path: use OBB-derived bboxes (same source as GT) to
+            # ensure fair IoU comparison. Keypoint-derived bboxes are too
+            # thin for fish (spine-only keypoints) causing artificially
+            # low IoU.
             for track in tracks:
                 if track.state != TrackState.CONFIRMED:
                     continue
                 # Find closest detection by keypoint distance
                 best_dist = float("inf")
                 best_bbox = _track_to_bbox(track.keypoints)
-                for i, det in enumerate(detections):
-                    dist = float(np.sum((track.keypoints - det.keypoints) ** 2))
+                for i, det_obj in enumerate(detections):
+                    dist = float(np.sum((track.keypoints - det_obj.keypoints) ** 2))
                     if dist < best_dist:
                         best_dist = dist
                         best_bbox = det_bboxes[i]
@@ -147,7 +190,14 @@ def run_oksort(
         for track in tracks:
             if track.state != TrackState.CONFIRMED:
                 continue
-            bbox = track_id_to_bbox.get(track.track_id, _track_to_bbox(track.keypoints))
+            if is_bbox_path:
+                # Locked decision: tracker-output boxes are keypoint-extent
+                # for the bbox-native path (GT uses the provided box).
+                bbox = _track_to_bbox(track.keypoints)
+            else:
+                bbox = track_id_to_bbox.get(
+                    track.track_id, _track_to_bbox(track.keypoints)
+                )
             frame_tracks.append((track.track_id, bbox))
 
         per_frame_results[frame_num] = frame_tracks
@@ -327,37 +377,63 @@ def _get_torch_device() -> str:
 
 
 def run_keysort(
-    h5_path: str | Path,
-    camera: str,
+    source: str | Path,
+    seq_name: str,
     *,
+    loader_module=None,
+    n_keypoints: int | None = None,
     central_idx: int = 3,
     edges: list[tuple[int, int]] | None = None,
     **tracker_kwargs,
 ) -> TrackerResult:
-    """Run KeySORT tracker on a camera sequence.
+    """Run KeySORT tracker on a camera/sequence.
 
     Uses a hierarchical Kalman filter with adaptive noise scaling and
     Euclidean keypoint distance for association.
 
     Args:
-        h5_path: Path to the AquaPose HDF5 file.
-        camera: Camera identifier string.
+        source: Path (or dataset root) passed through to the loader's
+            ``iter_frames``. For AquaPose this is the HDF5 path; for
+            other datasets (e.g. PoseTrack21) this is the dataset root.
+        seq_name: Camera or sequence identifier string.
+        loader_module: Module exposing ``iter_frames(source, seq_name)``.
+            Defaults to ``benchmarks.loader`` (AquaPose) for backward
+            compatibility.
+        n_keypoints: Number of keypoints (K) for the tracked skeleton.
+            Defaults to 6 (AquaPose fish skeleton) for backward
+            compatibility when not provided.
         central_idx: Index of the root/central keypoint in the skeleton hierarchy.
             Defaults to 3 (spine1 for AquaPose fish — body center, least
             occluded, minimises skeleton rank).
         edges: Skeleton edges as (parent_idx, child_idx) pairs. Defaults to
             a branching topology rooted at spine1 for the AquaPose 6-keypoint
             fish skeleton: snout(0), l_eye(1), r_eye(2), spine1(3), spine2(4),
-            tail(5).
+            tail(5). Required (must be supplied explicitly) for any
+            non-fish skeleton (n_keypoints != 6) since the fish topology
+            cannot be silently reused.
         **tracker_kwargs: Additional kwargs passed to KeySortTracker.
 
     Returns:
         TrackerResult with per-frame tracking results and timing.
+
+    Raises:
+        ValueError: If n_keypoints != 6 and no edges/central_idx are
+            supplied (skeleton topology must be provided explicitly for
+            non-fish skeletons).
     """
     from baselines.keysort import KeySortTracker
     from oksort import Detection, TrackState
 
+    resolved_n_keypoints = 6 if n_keypoints is None else n_keypoints
+
     if edges is None:
+        if resolved_n_keypoints != 6:
+            raise ValueError(
+                "run_keysort requires an explicit `edges` skeleton topology "
+                f"when n_keypoints != 6 (got n_keypoints={resolved_n_keypoints}); "
+                "the default AquaPose fish topology cannot be reused for "
+                "other skeletons."
+            )
         # AquaPose 6-kp fish: snout(0), l_eye(1), r_eye(2), spine1(3),
         # spine2(4), tail(5). Linear skeleton, so the hierarchical tree
         # branches from spine1 in both directions:
@@ -365,24 +441,29 @@ def run_keysort(
         #   spine1(3) → spine2(4) → tail(5)
         edges = [(3, 2), (2, 1), (1, 0), (3, 4), (4, 5)]
 
-    n_keypoints = 6  # AquaPose fish skeleton
     tracker = KeySortTracker(
-        n_keypoints=n_keypoints,
+        n_keypoints=resolved_n_keypoints,
         central_idx=central_idx,
         edges=edges,
         **tracker_kwargs,
     )
 
+    frames_iter = (
+        iter_frames(source, seq_name)
+        if loader_module is None
+        else loader_module.iter_frames(source, seq_name)
+    )
+
     per_frame_results: dict[int, list[tuple[int, np.ndarray]]] = {}
 
     start = time.perf_counter()
-    for frame_num, dets in iter_frames(h5_path, camera):
+    for frame_num, dets in frames_iter:
+        is_bbox_path = bool(dets) and "bbox" in dets[0]
+
         detections = []
-        det_obbs = []
+        det_bboxes: list[np.ndarray] = []
         for det in dets:
-            scale = float(np.sqrt(_obb_area(det["obb_points"])))
-            if scale <= 0:
-                scale = 1.0
+            scale, bbox = _resolve_detection_box_and_scale(det)
             detections.append(
                 Detection(
                     keypoints=det["keypoints"],
@@ -391,27 +472,24 @@ def run_keysort(
                     det_confidence=det["det_confidence"],
                 )
             )
-            det_obbs.append(det["obb_points"])
+            det_bboxes.append(bbox)
 
         tracks = tracker.update(detections)
 
-        # Build track_id -> OBB bbox mapping from matched detections.
-        # For evaluation, use OBB-derived bboxes (same source as GT) to
-        # ensure fair IoU comparison. Keypoint-derived bboxes are too thin
-        # for fish (spine-only keypoints) causing artificially low IoU.
         track_id_to_bbox: dict[int, np.ndarray] = {}
-        if det_obbs:
-            obb_stack = np.stack(det_obbs)
-            det_bboxes = obb_to_bbox_batch(obb_stack)
-            # Match tracks to their source detections by closest keypoints
+        if not is_bbox_path and det_bboxes:
+            # OBB path: use OBB-derived bboxes (same source as GT) to
+            # ensure fair IoU comparison. Keypoint-derived bboxes are too
+            # thin for fish (spine-only keypoints) causing artificially
+            # low IoU.
             for track in tracks:
                 if track.state != TrackState.CONFIRMED:
                     continue
                 # Find closest detection by keypoint distance
                 best_dist = float("inf")
                 best_bbox = _track_to_bbox(track.keypoints)
-                for i, det in enumerate(detections):
-                    dist = float(np.sum((track.keypoints - det.keypoints) ** 2))
+                for i, det_obj in enumerate(detections):
+                    dist = float(np.sum((track.keypoints - det_obj.keypoints) ** 2))
                     if dist < best_dist:
                         best_dist = dist
                         best_bbox = det_bboxes[i]
@@ -421,7 +499,14 @@ def run_keysort(
         for track in tracks:
             if track.state != TrackState.CONFIRMED:
                 continue
-            bbox = track_id_to_bbox.get(track.track_id, _track_to_bbox(track.keypoints))
+            if is_bbox_path:
+                # Locked decision: tracker-output boxes are keypoint-extent
+                # for the bbox-native path (GT uses the provided box).
+                bbox = _track_to_bbox(track.keypoints)
+            else:
+                bbox = track_id_to_bbox.get(
+                    track.track_id, _track_to_bbox(track.keypoints)
+                )
             frame_tracks.append((track.track_id, bbox))
 
         per_frame_results[frame_num] = frame_tracks

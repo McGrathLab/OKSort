@@ -12,6 +12,32 @@ import pytest
 from benchmarks.runners import TrackerResult, _obb_area, _track_to_bbox, run_oksort
 
 
+class _FakeBboxLoader:
+    """In-memory fake loader module exposing iter_frames() with a bbox key.
+
+    Mirrors the PoseTrack21/3D-POP detection-dict contract (K=4 for this
+    test): keypoints, keypoint_conf, bbox (axis-aligned xyxy), det_confidence,
+    gt_track_id -- no obb_points/obb_angle keys at all.
+    """
+
+    @staticmethod
+    def iter_frames(source, seq_name):
+        del source, seq_name
+        for frame_num in (1, 2):
+            dets = [
+                {
+                    "keypoints": np.array(
+                        [[10.0, 10.0], [20.0, 10.0], [20.0, 20.0], [10.0, 20.0]]
+                    ),
+                    "keypoint_conf": np.array([1.0, 1.0, 1.0, 1.0]),
+                    "bbox": np.array([10.0, 10.0, 20.0, 20.0]),
+                    "det_confidence": 1.0,
+                    "gt_track_id": 0,
+                }
+            ]
+            yield frame_num, dets
+
+
 def _create_mock_h5(path: Path) -> None:
     """Create a minimal mock HDF5 for runner tests."""
     n_kpts = 6
@@ -105,6 +131,50 @@ class TestRunOksort:
             for track_id, bbox in tracks:
                 assert track_id >= 0
                 assert bbox.shape == (4,)
+
+
+class TestRunOksortBboxPath:
+    """Tests for run_oksort's bbox-native path (arbitrary K, no OBB keys)."""
+
+    def test_accepts_loader_module_and_n_keypoints(self) -> None:
+        result = run_oksort(
+            "unused_source",
+            "unused_seq",
+            loader_module=_FakeBboxLoader,
+            n_keypoints=4,
+            det_thresh=0.1,
+            n_init=1,
+        )
+        assert isinstance(result, TrackerResult)
+        assert len(result.per_frame_results) == 2
+
+    def test_per_frame_results_contain_xyxy_bboxes(self) -> None:
+        result = run_oksort(
+            "unused_source",
+            "unused_seq",
+            loader_module=_FakeBboxLoader,
+            n_keypoints=4,
+            det_thresh=0.1,
+            n_init=1,
+        )
+        for _frame_num, tracks in result.per_frame_results.items():
+            for track_id, bbox in tracks:
+                assert track_id >= 0
+                assert bbox.shape == (4,)
+
+    def test_scale_derived_from_bbox_area_no_obb_required(self) -> None:
+        # The fake loader's detections carry no obb_points/obb_angle keys
+        # at all -- if the bbox-native path ever touched obb_points, this
+        # would raise a KeyError.
+        result = run_oksort(
+            "unused_source",
+            "unused_seq",
+            loader_module=_FakeBboxLoader,
+            n_keypoints=4,
+            det_thresh=0.1,
+            n_init=1,
+        )
+        assert isinstance(result, TrackerResult)
 
 
 class TestRunBoxmotTracker:
