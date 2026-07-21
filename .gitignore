@@ -95,7 +95,7 @@ dmypy.json
 
 # Project-specific
 tmp/
-.planning/
+# .planning/ is intentionally version-controlled (GSD state must travel across machines)
 data/
 *.pt
 analyze_gaps.py
