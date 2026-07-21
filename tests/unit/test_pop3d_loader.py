@@ -77,7 +77,10 @@ def _write_keypoint_csv(path: Path, body_prefix: str, cam: int) -> None:
                 "hd1": (base + 2.0, base + 2.5),
             }
             for kp_idx, name in enumerate(_KEYPOINT_ORDER):
-                values[name] = (base + 10.0 * (kp_idx + 1), base + 10.0 * (kp_idx + 1) + 0.5)
+                values[name] = (
+                    base + 10.0 * (kp_idx + 1),
+                    base + 10.0 * (kp_idx + 1) + 0.5,
+                )
 
             for marker in _MARKER_NAMES:
                 x, y = values[marker]
@@ -155,7 +158,9 @@ def make_pop3d_fixture(root: Path, *, body_prefix: str = "bd_") -> Path:
     ann_dir.mkdir(parents=True, exist_ok=True)
 
     for cam in (1, 2):
-        _write_keypoint_csv(ann_dir / f"{SEQ_NAME}-Cam{cam}-Keypoint2D.csv", body_prefix, cam)
+        _write_keypoint_csv(
+            ann_dir / f"{SEQ_NAME}-Cam{cam}-Keypoint2D.csv", body_prefix, cam
+        )
         _write_bbox_csv(ann_dir / f"{SEQ_NAME}-Cam{cam}-BBox.csv", cam)
 
     return root
@@ -288,12 +293,15 @@ class TestIterFrames:
         frames_alt = list(iter_frames(root_alt, f"{SEQ_NAME}_Cam1"))
 
         assert len(frames_default) == len(frames_alt)
-        for (fn_d, dets_d), (fn_a, dets_a) in zip(frames_default, frames_alt):
+        for (fn_d, dets_d), (fn_a, dets_a) in zip(
+            frames_default, frames_alt, strict=True
+        ):
             assert fn_d == fn_a
             assert len(dets_d) == len(dets_a)
             for det_d, det_a in zip(
                 sorted(dets_d, key=lambda d: d["gt_track_id"]),
                 sorted(dets_a, key=lambda d: d["gt_track_id"]),
+                strict=True,
             ):
                 assert np.allclose(det_d["keypoints"], det_a["keypoints"])
                 assert np.array_equal(det_d["keypoint_conf"], det_a["keypoint_conf"])
