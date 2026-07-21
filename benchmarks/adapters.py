@@ -241,6 +241,7 @@ def write_seqinfo(
     frame_map: dict[int, int],
     img_width: int = 1920,
     img_height: int = 1080,
+    seq_length: int | None = None,
 ) -> Path:
     """Write MOTChallenge seqinfo.ini for a sequence.
 
@@ -251,6 +252,15 @@ def write_seqinfo(
             1-indexed frame IDs.
         img_width: Image width in pixels.
         img_height: Image height in pixels.
+        seq_length: Declared sequence length (highest valid MOT frame
+            number) for TrackEval. Defaults to ``len(frame_map)``, which
+            is correct when frame_map renumbers frames to a contiguous
+            1..N range (e.g. AquaPose). For datasets whose frame_map is
+            an identity map over a sparse subset of frames (e.g.
+            PoseTrack21's labeled-frames-only mapping), pass
+            ``max(frame_map.values())`` explicitly so TrackEval doesn't
+            reject GT rows whose frame number exceeds the labeled-frame
+            count.
 
     Returns:
         Path to the written seqinfo.ini file.
@@ -259,12 +269,14 @@ def write_seqinfo(
     seq_dir.mkdir(parents=True, exist_ok=True)
     seqinfo_path = seq_dir / "seqinfo.ini"
 
+    resolved_seq_length = seq_length if seq_length is not None else len(frame_map)
+
     config = ConfigParser()
     config["Sequence"] = {
         "name": camera,
         "imDir": "img1",
         "frameRate": "30",
-        "seqLength": str(len(frame_map)),
+        "seqLength": str(resolved_seq_length),
         "imWidth": str(img_width),
         "imHeight": str(img_height),
         "imExt": ".jpg",

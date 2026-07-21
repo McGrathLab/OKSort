@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 from .adapters import write_mot_gt, write_mot_tracker, write_seqinfo
 from .loader import iter_frames, load_sequences
@@ -56,6 +58,79 @@ class BenchmarkResults:
     cameras: list[str]
 
 
+def prepare_mot_directory_generic(
+    output_dir: Path,
+    sequences: dict[str, Any],
+    cameras: list[str],
+    *,
+    iter_frames_fn: Callable[[str], Iterator[tuple[int, list[dict]]]],
+    gt_writer: Callable[
+        [Path, str, Iterator[tuple[int, list[dict]]], dict[int, int]], Path
+    ] = write_mot_gt,
+    img_width: int = 1920,
+    img_height: int = 1080,
+) -> tuple[Path, dict[str, dict[int, int]]]:
+    """Create MOTChallenge directory structure with GT files (generic).
+
+    Dataset-agnostic core of :func:`prepare_mot_directory`: accepts a
+    ``sequences`` dict (mapping name -> object with a ``.frame_map``
+    attribute, e.g. the ``SequenceInfo`` shape shared by
+    ``benchmarks.loader``/``benchmarks.posetrack_loader``) plus a callable
+    that produces a frames iterator for a given sequence name, instead of
+    a hardcoded ``h5_path``. This foreshadows Phase 7's unified
+    cross-dataset evaluation form.
+
+    Args:
+        output_dir: Root directory for benchmark output.
+        sequences: Dict mapping sequence name to a SequenceInfo-shaped
+            object exposing ``.frame_map``.
+        cameras: List of sequence names to include.
+        iter_frames_fn: Callable taking a sequence name and returning a
+            frames iterator (e.g. ``lambda seq: posetrack_loader.iter_frames(root, seq)``).
+        gt_writer: GT file writer callable, ``(output_dir, seq_name,
+            frames_iter, frame_map) -> Path``. Defaults to
+            :func:`write_mot_gt` (AquaPose OBB-keyed detections); pass
+            :func:`write_mot_gt_bbox` for bbox-native detections.
+        img_width: Image width in pixels for seqinfo.ini.
+        img_height: Image height in pixels for seqinfo.ini.
+
+    Returns:
+        Tuple of (benchmark_root, frame_maps) where frame_maps maps
+        sequence name to its frame_map dict.
+    """
+    benchmark_root = Path(output_dir) / "mot_eval"
+    benchmark_root.mkdir(parents=True, exist_ok=True)
+
+    frame_maps: dict[str, dict[int, int]] = {}
+
+    for seq_name in cameras:
+        if seq_name not in sequences:
+            logger.warning("Sequence %s not found, skipping", seq_name)
+            continue
+
+        seq_info = sequences[seq_name]
+        frame_maps[seq_name] = seq_info.frame_map
+
+        gt_writer(
+            benchmark_root,
+            seq_name,
+            iter_frames_fn(seq_name),
+            seq_info.frame_map,
+        )
+
+        seq_length = max(seq_info.frame_map.values()) if seq_info.frame_map else 0
+        write_seqinfo(
+            benchmark_root,
+            seq_name,
+            seq_info.frame_map,
+            img_width=img_width,
+            img_height=img_height,
+            seq_length=seq_length,
+        )
+
+    return benchmark_root, frame_maps
+
+
 def prepare_mot_directory(
     output_dir: Path,
     h5_path: str | Path,
@@ -72,32 +147,14 @@ def prepare_mot_directory(
         Tuple of (benchmark_root, frame_maps) where frame_maps maps
         camera name to its frame_map dict.
     """
-    benchmark_root = Path(output_dir) / "mot_eval"
-    benchmark_root.mkdir(parents=True, exist_ok=True)
-
     sequences = load_sequences(h5_path)
-    frame_maps: dict[str, dict[int, int]] = {}
-
-    for camera in cameras:
-        if camera not in sequences:
-            logger.warning("Camera %s not found in HDF5, skipping", camera)
-            continue
-
-        seq_info = sequences[camera]
-        frame_maps[camera] = seq_info.frame_map
-
-        # Write GT file
-        write_mot_gt(
-            benchmark_root,
-            camera,
-            iter_frames(h5_path, camera),
-            seq_info.frame_map,
-        )
-
-        # Write seqinfo.ini
-        write_seqinfo(benchmark_root, camera, seq_info.frame_map)
-
-    return benchmark_root, frame_maps
+    return prepare_mot_directory_generic(
+        output_dir,
+        sequences,
+        cameras,
+        iter_frames_fn=lambda camera: iter_frames(h5_path, camera),
+        gt_writer=write_mot_gt,
+    )
 
 
 def write_tracker_results(
@@ -164,7 +221,18 @@ def run_trackeval(
     Returns:
         Nested dict: tracker_name -> camera -> {"HOTA": float, "MOTA": float, "IDF1": float}.
     """
+    import numpy as np
     import trackeval
+
+    # Compatibility shim: TrackEval (last released 2022) uses the
+    # `np.float`/`np.bool`/`np.int`/`np.object` aliases removed in
+    # NumPy >=1.24. Restore them for the duration of this call rather
+    # than pinning an old NumPy.
+    for _name, _builtin in {"float": float, "bool": bool, "int": int}.items():
+        try:
+            getattr(np, _name)
+        except AttributeError:
+            setattr(np, _name, _builtin)
 
     _write_seqmap(benchmark_root, cameras)
 
