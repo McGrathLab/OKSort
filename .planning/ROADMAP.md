@@ -36,6 +36,12 @@ Full detail: [milestones/v1.0-ROADMAP.md](milestones/v1.0-ROADMAP.md)
 2. 3D-POP loader yields per-camera per-frame 2D keypoints (K=9) with persistent track IDs and bounding boxes
 3. MOTChallenge GT writer produces valid gt.txt for both K=9 and K=17 sequences and TrackEval ingests them without error
 
+**Plans:** 3 plans
+Plans:
+- [ ] 04-01-PLAN.md — PoseTrack21 loader (K=17, val split, labeled-frames-only, bbox contract)
+- [ ] 04-02-PLAN.md — Generalize runners/adapters/evaluate for arbitrary K + real K=17 TrackEval smoke
+- [ ] 04-03-PLAN.md — 3D-POP loader (K=9, fixture-based, resolve-on-download open questions)
+
 ### Phase 5: Detection Feed Generation
 **Goal**: Produce realistic (K,2)+per-keypoint-confidence detection feeds from real pose estimators — off-the-shelf human (PoseTrack21) and 3D-MuPPET pretrained pigeon (3D-POP) — and share one detection set across all trackers per dataset.
 **Depends on**: Phase 4
@@ -74,7 +80,7 @@ Full detail: [milestones/v1.0-ROADMAP.md](milestones/v1.0-ROADMAP.md)
 | 1. Core Types & Math | v1.0 | 3/3 | Complete | 2026-03-24 |
 | 2. Tracker Engine | v1.0 | 3/3 | Complete | 2026-03-24 |
 | 3. Benchmark Harness | v1.0 | 3/3 | Complete | 2026-03-24 |
-| 4. Dataset Integration | v2.0 | 0/TBD | Not started | - |
+| 4. Dataset Integration | v2.0 | 0/3 | Not started | - |
 | 5. Detection Feed Generation | v2.0 | 0/TBD | Not started | - |
 | 6. Sigma Estimation Utility | v2.0 | 0/TBD | Not started | - |
 | 7. Cross-Domain Evaluation & Analysis | v2.0 | 0/TBD | Not started | - |
