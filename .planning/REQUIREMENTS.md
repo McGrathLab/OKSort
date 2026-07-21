@@ -11,7 +11,7 @@ Publication-grade cross-domain benchmarking of the v1.0 tracker. Each maps to a 
 
 - [x] **DATA-04**: PoseTrack21 loader — per-sequence COCO JSON → per-frame detections (K=17 keypoints, keypoint_conf, scale, det_confidence) with cross-frame identity GT
 - [ ] **DATA-05**: 3D-POP loader — per-camera 2D keypoints (K=9) with cross-frame track IDs and bounding boxes
-- [ ] **DATA-06**: Generalize MOTChallenge GT/tracker adapters for arbitrary K (K=6/9/17), reusing the existing writers
+- [x] **DATA-06**: Generalize MOTChallenge GT/tracker adapters for arbitrary K (K=6/9/17), reusing the existing writers
 
 ### Detection Feed
 
@@ -54,7 +54,7 @@ Deferred beyond v2.0.
 |-------------|-------|--------|
 | DATA-04 | Phase 4 | Complete |
 | DATA-05 | Phase 4 | Pending |
-| DATA-06 | Phase 4 | Pending |
+| DATA-06 | Phase 4 | Complete |
 | FEED-01 | Phase 5 | Pending |
 | FEED-02 | Phase 5 | Pending |
 | FEED-03 | Phase 5 | Pending |

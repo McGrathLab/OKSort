@@ -8,7 +8,7 @@ progress:
   total_phases: 4
   completed_phases: 0
   total_plans: 3
-  completed_plans: 1
+  completed_plans: 2
 previous_milestones:
   - version: v1.0
     name: Core Tracker & Benchmark Harness
@@ -31,11 +31,11 @@ See: .planning/PROJECT.md (updated 2026-07-21)
 
 Milestone: v2.0 Extended Benchmarking
 Phase: 4 — Dataset Integration (in progress)
-Plan: 01 of 3 complete
-Status: 04-01 (PoseTrack21 loader) complete; ready for 04-02 (runner generalization)
-Last activity: 2026-07-21 — Completed 04-01-PLAN.md (PoseTrack21 val-split loader)
+Plan: 02 of 3 complete
+Status: 04-02 (runner generalization + K=17 TrackEval smoke) complete; ready for 04-03 (3D-POP loader)
+Last activity: 2026-07-21 — Completed 04-02-PLAN.md (runner generalization + real K=17 TrackEval smoke)
 
-Progress: [██░░░░░░░░] v1.0 shipped · v2.0 Phase 4: 1/3 plans complete
+Progress: [███░░░░░░░] v1.0 shipped · v2.0 Phase 4: 2/3 plans complete
 
 ## Accumulated Context
 
@@ -48,6 +48,7 @@ Full decision log in PROJECT.md Key Decisions table. Recent:
 - [2026-07-21] `.planning/` made a consistently local-only workspace (untracked from git; 17 legacy tracked files removed via `git rm --cached`).
 - [2026-07-21] **REVERSED the above:** `.planning/` is now version-controlled again (removed from .gitignore, re-committed) so GSD state travels across machines for the Phase 5 hardware swap. `data/` and `.claude/` remain gitignored — the large datasets/annotations must never be committed.
 - [2026-07-21] 04-01: PoseTrack21 loader parses `gt.txt`/`gt_kpts.txt` with stdlib `csv` (no pandas), joining by (frame, id) key; `gt_track_id` sources exclusively from MOT `gt.txt` id column (never COCO JSON `track_id`, a separate ID space).
+- [2026-07-21] 04-02: runners.py generalized (loader_module + n_keypoints) with a bbox-native path added alongside the unchanged AquaPose OBB path; write_seqinfo gained a seq_length override and run_trackeval a NumPy>=1.24 compat shim to make the real K=17 TrackEval smoke pass.
 
 ### Pending Todos
 
@@ -61,6 +62,7 @@ None.
 - [v2.0] Non-AquaPose datasets ship GT keypoints only (no detector confidence) → detection feed must be synthesized (pose estimator, e.g. YOLO11-pose/RTMPose, or GT-perturbation ablation).
 - [v2.0] Stock TrackEval is box-only → keypoint-HOTA needs the PoseTrack21 eval fork; box-based HOTA via keypoint-extent works with the existing pipeline.
 - [v2.0] boxmot ^16.0 lacks Python 3.13 support (carried from v1.0).
+- [v2.0] `trackeval` (installed from the pinned git URL, last released 2022) is incompatible with NumPy >=1.24 (`np.float`/`np.bool`/`np.int` removed) — worked around with a narrow compatibility shim in `benchmarks/evaluate.py::run_trackeval`, scoped to that call only.
 
 ### Quick Tasks Completed (v1.0)
 
@@ -72,5 +74,5 @@ None.
 ## Session Continuity
 
 Last session: 2026-07-21
-Stopped at: Completed 04-01-PLAN.md (PoseTrack21 loader). Ready for 04-02-PLAN.md.
+Stopped at: Completed 04-02-PLAN.md (runner generalization + K=17 TrackEval smoke). Ready for 04-03-PLAN.md (3D-POP loader).
 Resume file: None
