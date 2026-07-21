@@ -7,8 +7,8 @@ last_updated: "2026-07-21"
 progress:
   total_phases: 4
   completed_phases: 0
-  total_plans: 0
-  completed_plans: 0
+  total_plans: 3
+  completed_plans: 1
 previous_milestones:
   - version: v1.0
     name: Core Tracker & Benchmark Harness
@@ -30,12 +30,12 @@ See: .planning/PROJECT.md (updated 2026-07-21)
 ## Current Position
 
 Milestone: v2.0 Extended Benchmarking
-Phase: 4 — Dataset Integration (context gathered, not yet planned)
-Plan: —
-Status: Phase 4 context captured; ready to plan
-Last activity: 2026-07-21 — Phase 4 CONTEXT.md written (loaders/adapters decisions locked)
+Phase: 4 — Dataset Integration (in progress)
+Plan: 01 of 3 complete
+Status: 04-01 (PoseTrack21 loader) complete; ready for 04-02 (runner generalization)
+Last activity: 2026-07-21 — Completed 04-01-PLAN.md (PoseTrack21 val-split loader)
 
-Progress: [██████████] v1.0 shipped · v2.0 roadmap ready (0/4 phases)
+Progress: [██░░░░░░░░] v1.0 shipped · v2.0 Phase 4: 1/3 plans complete
 
 ## Accumulated Context
 
@@ -47,6 +47,7 @@ Full decision log in PROJECT.md Key Decisions table. Recent:
 - [2026-07-21] PoseTrack21 chosen as v2.0 primary benchmark dataset — only public candidate with MOT-format IDs + per-object keypoints + a keypoint-HOTA evaluator; MIT license. Format verified against the repo.
 - [2026-07-21] `.planning/` made a consistently local-only workspace (untracked from git; 17 legacy tracked files removed via `git rm --cached`).
 - [2026-07-21] **REVERSED the above:** `.planning/` is now version-controlled again (removed from .gitignore, re-committed) so GSD state travels across machines for the Phase 5 hardware swap. `data/` and `.claude/` remain gitignored — the large datasets/annotations must never be committed.
+- [2026-07-21] 04-01: PoseTrack21 loader parses `gt.txt`/`gt_kpts.txt` with stdlib `csv` (no pandas), joining by (frame, id) key; `gt_track_id` sources exclusively from MOT `gt.txt` id column (never COCO JSON `track_id`, a separate ID space).
 
 ### Pending Todos
 
@@ -71,5 +72,5 @@ None.
 ## Session Continuity
 
 Last session: 2026-07-21
-Stopped at: Phase 4 (Dataset Integration) context gathered — ready to plan.
-Resume file: .planning/phases/04-dataset-integration/04-CONTEXT.md
+Stopped at: Completed 04-01-PLAN.md (PoseTrack21 loader). Ready for 04-02-PLAN.md.
+Resume file: None
